@@ -27,14 +27,12 @@ Open `index.html` in a browser. No build step, no install.
 
 | | |
 |---|---|
-| Height | **6 in** (152 mm) — measured |
-| Depth | **5 in** (127 mm) — measured |
-| Width | 9.5 in (241 mm) — *inferred, not measured* |
+| Width | **10 in** (254 mm) |
+| Height | **6 in** (152 mm) |
+| Depth | **5 in** (127 mm) |
 | Pipe | 1/2 in copper, 15.9 mm OD |
 
-Height and depth come off a tape measure in the photos. Width is read
-from the straight-on shot and corrected for lens distortion, so it is the
-one dimension still to confirm.
+All three come off a tape measure in the photos.
 
 ## What is modelled
 
@@ -76,7 +74,6 @@ frame spacing and the height of the rear frame are read off the pictures.
 
 Known guesses:
 
-- overall width (height and depth are measured)
 - exact pump dimensions
 - the exact route of the copper vacuum hose
 - where along the rail the brass tee actually sits

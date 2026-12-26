@@ -26,7 +26,7 @@
 <canvas id="c"></canvas>
 <div id="panel">
   <h1>Copper Pipe Pi Terminal</h1>
-  <div id="sub">The copper pipe frame is the vacuum tank · 9.5 × 6 × 5 inches</div>
+  <div id="sub">The copper pipe frame is the vacuum tank · 10 × 6 × 5 inches</div>
 </div>
 <div id="ctl">
   <button id="bSpin" aria-pressed="true">Spin</button>
@@ -157,9 +157,9 @@ function pipeFrame(w, h){
 
 // ================= layout =================
 // Two UPRIGHT frames standing in parallel, joined by one spine pipe at the top centre.
-// Measured off the tape: 6" tall, 5" deep overall. Width is inferred from
-// the straight-on photo, corrected for lens distortion. 1 unit = 1 mm.
-const FW = 241, FH = 152;        // 9.5" x 6"  (height measured, width inferred)
+// All three measured off the tape: 10" wide, 6" tall, 5" deep overall.
+// 1 unit = 1 mm.
+const FW = 254, FH = 152;        // 10" x 6"
 const RW = FW, RH = FH;          // rear frame is IDENTICAL to the front one
 const GAP = 127 - 2*OD;          // 5" overall front-to-back
 
