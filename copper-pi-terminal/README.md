@@ -120,7 +120,7 @@ Top and bottom sheets, carried on the frame's own rails. Both are
 | Piece | Why |
 |---|---|
 | Fixed panel | Over the screen and the experimenter board. Nothing under it needs regular attention, so it stays shut. |
-| **Hinged hatch** | Over the fluid traps and the PTFE filters. Three knuckles on a front-to-back hinge line, a lift tab on the free edge, and `FILTERS` printed on the lid. |
+| **Hinged hatch** | Over the fluid traps and the PTFE filters. Three knuckles on a front-to-back hinge line **on the outer rail**, so it swings up and **out** over the side of the machine rather than inward over the fixed panel. Lift tab on the free inner edge, `FILTERS` printed on the lid. |
 
 The hatch is the maintenance door: a pot to empty and a membrane to change
 are the only jobs that come round often. The `Open hatch` button swings it.
@@ -135,6 +135,10 @@ the only part in the bay that gets warm.
 - How the covers fasten to the rails. Clamp tabs are drawn, but the real
   fixing depends on what you can get round 1/2 in pipe.
 - Whether the hatch needs a catch to stay shut, or a stay to hold it open.
+  Opened out it is past vertical and would fall back without one.
+- **The open lid overhangs the vacuum end plate**, so it passes over the two
+  incoming hoses. Hinging it on the rear long edge instead would let it open
+  over the back, where nothing is in the way.
 - Material and thickness. Drawn as 2.5 mm sheet.
 
 ## Fluid traps — keeping body fluid out of the pump

@@ -901,29 +901,33 @@ const HINGE_X = 34;                    // the split, clear of the breadboard
 }
 
 // --- top cover, hinged hatch: the way in to the filters ---
+// The hinge is on the OUTER rail, so the lid swings UP AND OUT over the side
+// of the machine. Hinging it on the inner split line would make it open
+// inward over the fixed panel, where it would foul anything standing on the
+// lid and would not clear a hand reaching down to the pots.
 const hatch = new THREE.Group();
-hatch.position.set(HINGE_X, TOPY, CZC);     // pivot line runs front-to-back
+hatch.position.set(CHW, TOPY, CZC);        // pivot on the outer edge
 covers.add(hatch);
 {
   const w = CHW - HINGE_X;
   const panel = new THREE.Mesh(new THREE.BoxGeometry(w, CT, CD), M.alu);
-  panel.position.x = w/2;                    // swings up off the hinge line
+  panel.position.x = -w/2;                   // reaches inward to the split line
   panel.castShadow = true; panel.receiveShadow = true;
   hatch.add(panel);
-  // lift tab on the free edge
+  // lift tab on the free (inner) edge
   const tab = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 26), M.steel);
-  tab.position.set(w - 3, 5, 0); hatch.add(tab);
+  tab.position.set(-(w - 3), 5, 0); hatch.add(tab);
   // what it is for, printed on the lid
   const lp = textPlate('FILTERS', 34, 9);
   lp.rotation.x = -Math.PI/2; lp.rotation.z = Math.PI/2;
-  lp.position.set(w/2, CT/2 + 0.4, 0);
+  lp.position.set(-w/2, CT/2 + 0.4, 0);
   hatch.add(lp);
 }
-// hinge barrels along the split line
+// hinge barrels along the outer rail
 [-42, 0, 42].forEach(z => {
   const kn = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 20, 12), M.steel);
   kn.rotation.x = Math.PI/2;
-  kn.position.set(HINGE_X, TOPY, CZC + z);
+  kn.position.set(CHW, TOPY, CZC + z);
   kn.castShadow = true; covers.add(kn);
 });
 
@@ -970,8 +974,8 @@ addEventListener('resize', ()=>{
 });
 renderer.setAnimationLoop(()=>{
   if(spin) machine.rotation.y += 0.0032;
-  // the hatch swings up about the hinge line; -Z lifts its free (+X) edge
-  hatch.rotation.z += ((hatchOpen ? -1.15 : 0) - hatch.rotation.z) * .1;
+  // up and OVER the outer rail: past vertical, so it hangs outside the frame
+  hatch.rotation.z += ((hatchOpen ? -2.45 : 0) - hatch.rotation.z) * .1;
   explodeTargets.forEach(([obj,dx,dy,dz,home])=>{
     obj.position.lerp(exploded ? home.clone().add(new THREE.Vector3(dx,dy,dz)) : home, .08);
   });
