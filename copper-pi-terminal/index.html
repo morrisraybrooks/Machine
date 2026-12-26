@@ -168,7 +168,7 @@ scene.add(machine);
 
 // ---------- FRONT: screen panel ----------
 const front = new THREE.Group();
-front.rotation.x = THREE.MathUtils.degToRad(5);   // slight backward lean
+front.rotation.x = 0;                            // dead upright
 front.position.set(0, FH/2, 0);
 machine.add(front);
 front.add(pipeFrame(FW, FH));
@@ -317,12 +317,13 @@ teeBody.position.set(TEE_X, TEE_Y, 0); teeBody.castShadow = true; rear.add(teeBo
   const r = solderRing(OD*1.22);
   r.position.set(TEE_X, TEE_Y + sy*16, 0); rear.add(r);
 });
-// the tee's branch, pointing in across the plate
-const teeBranch = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 20, 16), M.brass);
-teeBranch.rotation.z = Math.PI/2; teeBranch.position.set(TEE_X - 12, TEE_Y, 0);
+// the tee's branch comes off the rail FORWARD, into the bay, so it stays
+// clear of the copper backplate instead of running through it
+const teeBranch = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 22, 16), M.brass);
+teeBranch.rotation.x = Math.PI/2; teeBranch.position.set(TEE_X, TEE_Y, 13);
 teeBranch.castShadow = true; rear.add(teeBranch);
 const teeNut = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 6, 6), M.brass);
-teeNut.rotation.z = Math.PI/2; teeNut.position.set(TEE_X - 23, TEE_Y, 0); rear.add(teeNut);
+teeNut.rotation.x = Math.PI/2; teeNut.position.set(TEE_X, TEE_Y, 24); rear.add(teeNut);
 
 // ---------- copper vacuum hose: pump -> tee -> the frame/tank ----------
 {
@@ -331,9 +332,9 @@ teeNut.rotation.z = Math.PI/2; teeNut.position.set(TEE_X - 23, TEE_Y, 0); rear.a
     new THREE.Vector3(  2,  10, 15),
     new THREE.Vector3( 16,  36, 13),
     new THREE.Vector3( 54,  40, 11),
-    new THREE.Vector3( 78,  26, 7),
-    new THREE.Vector3(TEE_X - 28, TEE_Y + 4, 2),
-    new THREE.Vector3(TEE_X - 20, TEE_Y, 0),
+    new THREE.Vector3( 86,  28, 20),
+    new THREE.Vector3(TEE_X - 16, TEE_Y + 6, 26),
+    new THREE.Vector3(TEE_X, TEE_Y, 26),
   ];
   const hose = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 100, 3.2, 12, false), M.copper);
@@ -420,7 +421,7 @@ const labels = [
   label('GPIO breakout',       [-56, -58, 26], rear),
   label('copper backplate',    [0, -62, 20], rear),
   label('copper vacuum hose',  [46, 54, 26], rear),
-  label('brass tee into frame',[RW/2 + 60, 8, 20], rear),
+  label('brass tee into frame',[RW/2 + 58, 8, 34], rear),
   label('the frame IS the vacuum tank', [-150, 120, 0]),
   label('vacuum pump',         [22, -46, 34], rear),
   label('power lead',          [30, 4, -250]),

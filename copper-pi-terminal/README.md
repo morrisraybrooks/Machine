@@ -57,7 +57,8 @@ electronics:
   to a white plastic mounting block. Chrome angled barb on the head.
 - **Copper vacuum hose** — bent tube arcing up from the pump, across the
   plate, and into a **brass tee soldered into the right-hand vertical run
-  of the frame**. That tee is how the pump charges the frame/tank.
+  of the frame**. That tee is how the pump charges the frame/tank. Its
+  branch comes off the rail forward into the bay, clear of the backplate.
 - **Breadboard stack** — three strips up the left-hand side, with a
   16-pin DIP chip on the top one.
 - **GPIO breakout board** — dark PCB plugged into the lower strip, with
