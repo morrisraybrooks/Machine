@@ -39,6 +39,8 @@ Open `index.html` in a browser. No build step, no install.
 
 ![Machine and cup](renders/12-with-cup.png)
 
+![The whole set-up](renders/13-scene.png)
+
 ![Covers shut](renders/10-covers-shut.png)
 
 ![Hatch open for the filters](renders/11-hatch-open.png)
@@ -111,6 +113,32 @@ one in the front, let into the vertical run at the same height with solder
 collars above and below. The plate is therefore inset at both ends of the bay
 so it clears them, and each barb's internal copper line runs to the tee in
 its own upright.
+
+## Gynaecological exam couch — scenery
+
+A Novak-style gynaecological exam couch behind the machine, drawn from a
+photograph: horizontal three-section table, scissor lift, wheeled base with
+foot bar, padded Goepel leg supports on swan-neck arms, and a stainless
+waste bowl under the foot end. The `Exam chair` button shows or hides it.
+
+**It is a prop.** Nothing on it is plumbed to the machine, and no dimension
+comes from a real table — it is drawn to ordinary exam-table proportions,
+seat about 660 mm off the floor and roughly 1.5 m overall. That is why it
+towers over the terminal: the terminal is a 9-inch box.
+
+Adding it exposed five faults in the scene that had nothing to do with the
+couch, and they are fixed:
+
+| Was | Now |
+|---|---|
+| Floor was a 1000-radius circle, so anything set back stood off its edge in the void | 2400 |
+| Shadow camera stopped at 400, so nothing further back cast a shadow | 1500, far plane 4000 |
+| `maxDistance` was 1600, so you could not pull back far enough to see a 1.9 m object | 4800 |
+| `camera.far` was 5000, so the far half of the floor was **clipped away** — the couch looked like it was floating in the void | 14000 |
+| Scenery was parented to `machine`, so it **orbited with the spin** and every render caught it at a different angle | parented to the scene; view presets also reset the spin |
+
+A `Whole scene` view preset was added, framing the machine, the cup and the
+chair together; the other presets still look at the terminal alone.
 
 ## The vacuum cup
 

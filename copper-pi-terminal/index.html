@@ -34,6 +34,7 @@
   <button id="bLab" aria-pressed="false">Labels</button>
   <button id="bValve" aria-pressed="true">Pulse valve</button>
   <button id="bCup" aria-pressed="true">Cup</button>
+  <button id="bChair" aria-pressed="true">Exam chair</button>
   <button id="bInsert" aria-pressed="false">Corona insert</button>
   <button id="bCov" aria-pressed="true">Covers</button>
   <button id="bHatch" aria-pressed="true">Open hatch</button>
@@ -58,7 +59,7 @@ import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x15121a);
 
-const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 1, 5000);
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 1, 14000);
 camera.position.set(330, 240, 430);
 
 const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'), antialias:true});
@@ -75,21 +76,21 @@ document.body.appendChild(labelRenderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = .08;
 controls.target.set(0, 70, 0);
-controls.minDistance = 120; controls.maxDistance = 1600;
+controls.minDistance = 120; controls.maxDistance = 4800;
 
 // ================= lights =================
 scene.add(new THREE.HemisphereLight(0xc3d6ff, 0x2b1b24, .6));
 const key = new THREE.DirectionalLight(0xfff1de, 2.1);
-key.position.set(280, 420, 340); key.castShadow = true;
+key.position.set(700, 1100, 850); key.castShadow = true;
 key.shadow.mapSize.set(2048,2048);
-{const d=400, c=key.shadow.camera; c.left=-d;c.right=d;c.top=d;c.bottom=-d;c.far=1500;}
+{const d=2200, c=key.shadow.camera; c.left=-d;c.right=d;c.top=d;c.bottom=-d;c.far=5500;}
 scene.add(key);
 const rim  = new THREE.DirectionalLight(0xc9b2ff, 1.3); rim.position.set(-320,220,-300); scene.add(rim);
 const back = new THREE.DirectionalLight(0xffe0bd, 1.0); back.position.set(60,240,-420);  scene.add(back);
 const fill = new THREE.PointLight(0xffb070, .7, 900); fill.position.set(-120,90,220); scene.add(fill);
 
 // ================= ground =================
-const ground = new THREE.Mesh(new THREE.CircleGeometry(1000, 64),
+const ground = new THREE.Mesh(new THREE.CircleGeometry(3200, 96),
   new THREE.MeshStandardMaterial({color:0x6b5f8a, roughness:.96}));
 ground.rotation.x = -Math.PI/2; ground.position.y = -2; ground.receiveShadow = true;
 scene.add(ground);
@@ -852,6 +853,7 @@ const labels = [
   label('hydrophobic PTFE filter', [60, 62, 80], rear),
   label('hinged hatch: filter access', [96, 196, -56]),
   label('vacuum cup (VacuumCup_Design)', [360, 92, -34]),
+
   label('cup ports: PROPOSED, not built', [360, 64, -34]),
   label('end plate: 12V jack, switch, HDMI, 2x USB, Cat5', [-168, -44, 56], rear),
   label('vacuum in: clitoral chamber', [172, 40, 38], rear),
@@ -1031,6 +1033,135 @@ function hoseTo(barb, portLocal, col){
 hoseTo(barbClit, [110, RH/2 + 34, -GAP + 38], 0x2a2a2e);   // insert  -> CLITORAL
 hoseTo(barbLeg,  [110, RH/2 + 34, -GAP + 74], 0x2a2a2e);   // arch    -> SHELL
 
+// ---------- GYNAECOLOGICAL EXAM COUCH (background prop) ----------
+// Drawn from a photograph of a Novak-style couch the user supplied: a
+// horizontal three-section table on a scissor lift, a wheeled base, padded
+// Goepel leg supports on swan-neck arms, and a waste bowl under the foot end.
+// SCENERY ONLY. Nothing is plumbed to the machine and no dimension is taken
+// from a real table -- these are ordinary couch proportions, pads about
+// 760 mm off the floor and roughly 1.9 m long. That is why it towers over
+// the terminal: the terminal is a 9-inch box.
+const chairRig = new THREE.Group();
+chairRig.rotation.y = -0.30;
+chairRig.position.set(-540, 0, -1680);
+// Scenery belongs to the room, not to the machine: adding it to `machine`
+// made it orbit with the spin, so every render caught it at a different angle.
+scene.add(chairRig);
+{
+  const VINYL  = new THREE.MeshStandardMaterial({color:0xf1f2f3, roughness:.52, metalness:.03});
+  const FRAME  = new THREE.MeshStandardMaterial({color:0xa5aab0, roughness:.38, metalness:.72});
+  const CHROME = new THREE.MeshStandardMaterial({color:0xd6dade, roughness:.13, metalness:.95});
+  const PADBLK = new THREE.MeshStandardMaterial({color:0x23252a, roughness:.58, metalness:.05});
+
+  const add = (geo, mat, x, y, z, parent) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    (parent || chairRig).add(m); return m;
+  };
+
+  const PADT = 80, TOP = 760, W = 600;          // pad thickness, top height, width
+
+  // --- wheeled base ---
+  add(new THREE.BoxGeometry(1360, 68, 440), FRAME, -120, 66, 0);
+  [[-700, 1], [460, 1]].forEach(([x]) => {      // curved end yokes
+    add(new THREE.BoxGeometry(70, 120, 440), FRAME, x, 110, 0);
+  });
+  [[-660, 190],[-660,-190],[420,190],[420,-190]].forEach(([x,z]) => {
+    const w = add(new THREE.CylinderGeometry(54, 54, 34, 20), PADBLK, x, 54, z);
+    w.rotation.x = Math.PI/2;
+    add(new THREE.CylinderGeometry(16, 16, 40, 12), CHROME, x, 54, z);
+  });
+  add(new THREE.BoxGeometry(520, 26, 120), CHROME, -230, 112, 0);   // foot bar
+
+  // --- scissor lift, one set each side ---
+  [-205, 205].forEach(z => {
+    const dx = 700, dy = 505, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    [1, -1].forEach(sgn => {
+      const bar = add(new THREE.BoxGeometry(len, 52, 34), FRAME, -110, 368, z);
+      bar.rotation.z = sgn * ang;
+    });
+    add(new THREE.CylinderGeometry(15, 15, 46, 12), CHROME, -110, 368, z).rotation.x = Math.PI/2;
+  });
+  // the gas strut that sets the back angle
+  const strut = add(new THREE.CylinderGeometry(17, 17, 470, 14), CHROME, -480, 840, 215);
+  strut.rotation.z = 0.78;
+
+  // --- chassis the pads sit on ---
+  add(new THREE.BoxGeometry(1540, 62, 500), FRAME, -170, 650, 0);
+
+  // --- SEAT section: flat, this is the business end ---
+  add(new THREE.BoxGeometry(690, PADT, W), VINYL, 185, TOP - PADT/2, 0);
+  // rounded nose at the foot end
+  const nose = add(new THREE.CylinderGeometry(PADT/2, PADT/2, W, 20), VINYL, 530, TOP - PADT/2, 0);
+  nose.rotation.x = Math.PI/2;
+
+  // --- BACK section: hinged at the seat and raised ---
+  const back = new THREE.Group();
+  back.position.set(-160, TOP - PADT, 0);
+  // NEGATIVE z-rotation lifts the far (-x) end. Positive drops it: the pad
+  // sits at local x -360, so +0.56 rad would push that end 192 mm DOWN.
+  back.rotation.z = -0.60;                       // ~34 deg off flat
+  chairRig.add(back);
+  const bp = new THREE.Mesh(new THREE.BoxGeometry(720, PADT, W), VINYL);
+  bp.position.set(-360, PADT/2, 0);
+  bp.castShadow = true; back.add(bp);
+  const bf = new THREE.Mesh(new THREE.BoxGeometry(700, 26, 510), FRAME);
+  bf.position.set(-360, -16, 0); back.add(bf);
+  // head extension, carried on the back so it stays in line with it
+  const head = new THREE.Mesh(new THREE.BoxGeometry(300, PADT, W - 50), VINYL);
+  head.position.set(-880, PADT/2, 0);
+  head.castShadow = true; back.add(head);
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 470, 12), CHROME);
+  hinge.rotation.x = Math.PI/2; hinge.position.set(-722, PADT/2, 0);
+  back.add(hinge);
+
+  // --- side rails the leg supports clamp to ---
+  [-1, 1].forEach(sz => {
+    const rail = add(new THREE.CylinderGeometry(15, 15, 420, 14), CHROME, 330, TOP - 110, sz * 312);
+    rail.rotation.z = Math.PI/2;
+  });
+
+  // --- Goepel leg supports: swan-neck arm, padded knee rest ---
+  function legSupport(side){
+    const g = new THREE.Group();
+    g.position.set(430, TOP - 110, side * 312);
+    chairRig.add(g);
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(70, 76, 62), FRAME);
+    clamp.castShadow = true; g.add(clamp);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 40, 12), PADBLK);
+    knob.rotation.x = Math.PI/2; knob.position.z = side * 44; g.add(knob);
+    // the swan neck: up, bend, then out and forward
+    const neck = new THREE.Mesh(new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(30, 150, side * 40),
+        new THREE.Vector3(110, 290, side * 150),
+        new THREE.Vector3(195, 300, side * 205),
+      ]), 40, 15, 10, false), CHROME);
+    neck.castShadow = true; g.add(neck);
+    // padded crescent knee rest
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(220, 54, 108), PADBLK);
+    pad.position.set(258, 316, side * 222);
+    pad.rotation.y = side * -0.34; pad.rotation.z = -0.1;
+    pad.castShadow = true; g.add(pad);
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 220, 18), PADBLK);
+    lip.rotation.z = Math.PI/2; lip.rotation.y = side * -0.34;
+    lip.position.set(258, 316, side * 222 - side * 44);
+    g.add(lip);
+    return g;
+  }
+  legSupport(-1); legSupport(1);
+
+  // --- stainless waste bowl under the foot end ---
+  const bowl = add(new THREE.CylinderGeometry(118, 72, 96, 28, 1, true), CHROME, 505, 585, 0);
+  bowl.material = new THREE.MeshStandardMaterial({color:0xd6dade, roughness:.16,
+    metalness:.95, side:THREE.DoubleSide});
+  add(new THREE.CylinderGeometry(72, 72, 8, 24), CHROME, 505, 538, 0);
+  const brk = add(new THREE.BoxGeometry(150, 20, 24), FRAME, 440, 618, 0);
+  brk.rotation.z = 0.18;
+}
+
 // ================= UI =================
 let spin = true, exploded = false;
 const $ = id => document.getElementById(id);
@@ -1041,6 +1172,7 @@ toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
 toggle($('bValve'), ()=>valve.visible, v=>{ valve.visible = v; valveHose.visible = v; });
 let hatchOpen = true, corona = false;
 toggle($('bCup'), ()=>cupRig.visible, v=>{ cupRig.visible = v; cupHoses.visible = v; });
+toggle($('bChair'), ()=>chairRig.visible, v=>chairRig.visible = v);
 toggle($('bInsert'), ()=>corona, v=>{
   corona = v;
   if (insertCyl)  insertCyl.visible  = !v;   // plain cylinder
@@ -1055,13 +1187,16 @@ const VIEWS = [
   ['Top view',   [30, 430, 300]],
   ['Rear view',  [-90, 190, -480]],
   ['Side view',  [540, 150, 40]],
+  ['Whole scene',[1250, 1400, 2800]],
 ];
 let vi = 0;
 $('bView').onclick = ()=>{
   vi = (vi+1) % VIEWS.length;
   spin = false; $('bSpin').setAttribute('aria-pressed','false');
+  machine.rotation.y = 0;          // presets must give the same view every time
   camera.position.set(...VIEWS[vi][1]);
-  controls.target.set(0, 70, 0);
+  // the wide view has to look at the middle of the whole set-up, not the box
+  controls.target.set(...(VIEWS[vi][0] === 'Whole scene' ? [-200, 420, -800] : [0, 70, 0]));
   $('bView').textContent = VIEWS[(vi+1)%VIEWS.length][0];
 };
 $('bView').textContent = VIEWS[1][0];
