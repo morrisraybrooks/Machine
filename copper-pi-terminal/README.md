@@ -21,6 +21,31 @@ Open `index.html` in a browser. No build step, no install.
 - **Explode** — separate the layers
 - **View** — cycles Front / Top / Rear / Side
 
+## Renders
+
+Stills rendered straight out of the model at 1600x1000, in `renders/`.
+
+![Three-quarter view](renders/01-hero.png)
+*`01-hero.png` — three-quarter, screen and bay together*
+
+![Front](renders/02-front.png)
+*`02-front.png` — front: the screen, with the rear frame's breadboard showing over the top*
+
+![Top, into the bay](renders/03-top-bay.png)
+*`03-top-bay.png` — looking down into the bay between the frames*
+
+![Rear](renders/04-rear.png)
+*`04-rear.png` — rear*
+
+![Side](renders/05-side.png)
+*`05-side.png` — side: breadboard stack, GPIO breakout, pump, and the copper hose running to the brass tee*
+
+![Exploded](renders/06-exploded.png)
+*`06-exploded.png` — exploded, layers pulled apart*
+
+![Labelled](renders/07-labelled.png)
+*`07-labelled.png` — labelled parts*
+
 ## Size
 
 1 unit in the model = 1 mm.
