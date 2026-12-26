@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Copper Pipe Pi Terminal — 3D Model</title>
-<meta name="claude:search" content="An interactive 3D model of a homemade copper plumbing-pipe machine: two upright soldered copper pipe frames standing in parallel, joined by a spine pipe at the top. The front frame holds a 7 inch touchscreen with a Raspberry Pi bolted to its back; the smaller rear frame carries a breadboard and a module, linked by ribbon and jumper wires. Drag to orbit, scroll to zoom, toggle labels, wiring and an exploded view. A steampunk hardware reconstruction built from photographs.">
+<meta name="claude:search" content="An interactive 3D model of a homemade machine whose soldered half-inch copper pipe frame doubles as its vacuum tank. Two identical upright frames stand in parallel, joined by spine pipes between tees at the middle of the top and bottom rails. The front frame holds a 7 inch touchscreen with a Raspberry Pi on its back; the rear frame is a copper backplate carrying a vacuum pump, a copper hose into a brass tee, and two breadboards. Drag to orbit, scroll to zoom, toggle labels, wiring and an exploded view.">
 <style>
   html,body{margin:0;height:100%;background:#15121a;color:#f2ece4;
     font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
@@ -26,7 +26,7 @@
 <canvas id="c"></canvas>
 <div id="panel">
   <h1>Copper Pipe Pi Terminal</h1>
-  <div id="sub">3D reconstruction from photos — approximate, not measured</div>
+  <div id="sub">The copper pipe frame is the vacuum tank · reconstruction from photos, not measured</div>
 </div>
 <div id="ctl">
   <button id="bSpin" aria-pressed="true">Spin</button>
@@ -277,27 +277,38 @@ strap.position.set(22, -8, 6); strap.castShadow = true; rear.add(strap);
 const screw = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3, 12), M.steel);
 screw.rotation.x = Math.PI/2; screw.position.set(22, -8, 10); rear.add(screw);
 
-// ---------- copper vacuum line arcing across the plate ----------
+// ---------- brass tee soldered into the frame pipe ----------
+// The whole 1/2" copper pipe frame IS the vacuum tank. The pump feeds it
+// through a brass tee let into the right-hand vertical run.
+const TEE_Y = 8, TEE_X = RW/2;
+const teeBody = new THREE.Mesh(new THREE.CylinderGeometry(OD*1.34, OD*1.34, 30, 20), M.brass);
+teeBody.position.set(TEE_X, TEE_Y, 0); teeBody.castShadow = true; rear.add(teeBody);
+[-1, 1].forEach(sy=>{                        // solder collars above and below
+  const r = solderRing(OD*1.22);
+  r.position.set(TEE_X, TEE_Y + sy*16, 0); rear.add(r);
+});
+// the tee's branch, pointing in across the plate
+const teeBranch = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 20, 16), M.brass);
+teeBranch.rotation.z = Math.PI/2; teeBranch.position.set(TEE_X - 12, TEE_Y, 0);
+teeBranch.castShadow = true; rear.add(teeBranch);
+const teeNut = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 6, 6), M.brass);
+teeNut.rotation.z = Math.PI/2; teeNut.position.set(TEE_X - 23, TEE_Y, 0); rear.add(teeNut);
+
+// ---------- copper vacuum hose: pump -> tee -> the frame/tank ----------
 {
   const pts = [
-    new THREE.Vector3( 6, -22, 16),
-    new THREE.Vector3( 2,   8, 14),
-    new THREE.Vector3(14,  34, 13),
-    new THREE.Vector3(50,  38, 13),
-    new THREE.Vector3(70,  18, 13),
-    new THREE.Vector3(74, -16, 13),
-    new THREE.Vector3(76, -40, 13),
+    new THREE.Vector3(  8, -20, 17),
+    new THREE.Vector3(  2,  10, 15),
+    new THREE.Vector3( 16,  36, 13),
+    new THREE.Vector3( 54,  40, 11),
+    new THREE.Vector3( 78,  26, 7),
+    new THREE.Vector3(TEE_X - 28, TEE_Y + 4, 2),
+    new THREE.Vector3(TEE_X - 20, TEE_Y, 0),
   ];
-  const tube = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, 3.2, 12, false), M.copper);
-  tube.castShadow = true; rear.add(tube);
+  const hose = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 100, 3.2, 12, false), M.copper);
+  hose.castShadow = true; rear.add(hose);
 }
-
-// brass bulkhead fitting at the right edge
-const bulk = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 30, 16), M.brass);
-bulk.position.set(88, 16, 12); bulk.castShadow = true; rear.add(bulk);
-const bulkNut = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 6, 6), M.brass);
-bulkNut.position.set(88, 2, 12); rear.add(bulkNut);
 
 const jack = new THREE.Mesh(new THREE.CylinderGeometry(5,5,14,16), M.black);
 jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 10, -RH/2 + 14, 10); rear.add(jack);
@@ -377,7 +388,9 @@ const labels = [
   label('mid tee + spine pipe', [86, 160, -48]),
   label('breadboards',         [-110, 28, 22], rear),
   label('copper backplate',    [0, -62, 20], rear),
-  label('vacuum line',         [60, 48, 26], rear),
+  label('copper vacuum hose',  [46, 54, 26], rear),
+  label('brass tee into frame',[RW/2 + 60, 8, 20], rear),
+  label('the frame IS the vacuum tank', [-150, 120, 0]),
   label('vacuum pump',         [22, -46, 34], rear),
   label('power lead',          [30, 4, -250]),
 ];

@@ -3,6 +3,11 @@
 An interactive Three.js reconstruction of the copper-plumbing-pipe
 Raspberry Pi terminal, built by eye from photographs.
 
+**The frame is the vacuum tank.** The soldered 1/2" copper pipe is not
+just structure: it is sealed and holds the vacuum. The pump feeds it
+through a brass tee let into the pipe, so the whole frame is the
+reservoir.
+
 Open `index.html` in a browser. No build step, no install.
 
 ## Controls
@@ -37,8 +42,9 @@ electronics:
 
 - **Vacuum pump** — white head, grey motor can, clamped by a copper strap
   to a white plastic mounting block. Chrome angled barb on the head.
-- **Copper vacuum line** — bent tube arcing up from the pump, across the
-  plate, and down to a brass bulkhead fitting at the right edge.
+- **Copper vacuum hose** — bent tube arcing up from the pump, across the
+  plate, and into a **brass tee soldered into the right-hand vertical run
+  of the frame**. That tee is how the pump charges the frame/tank.
 - **Two breadboards** — a full-size one and a smaller one below it.
 - Barrel jack at the lower left.
 
@@ -53,5 +59,6 @@ frame spacing and the height of the rear frame are read off the pictures.
 Known guesses:
 
 - exact pump dimensions
-- the exact route of the copper vacuum line
+- the exact route of the copper vacuum hose
+- where along the rail the brass tee actually sits
 - exact gap between the two frames
