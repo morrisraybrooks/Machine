@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copper Pipe Pi Terminal — 3D Model</title>
+<meta name="claude:search" content="An interactive 3D model of a homemade copper plumbing-pipe machine: two upright soldered copper pipe frames standing in parallel, joined by a spine pipe at the top. The front frame holds a 7 inch touchscreen with a Raspberry Pi bolted to its back; the smaller rear frame carries a breadboard and a module, linked by ribbon and jumper wires. Drag to orbit, scroll to zoom, toggle labels, wiring and an exploded view. A steampunk hardware reconstruction built from photographs.">
+<style>
+  html,body{margin:0;height:100%;background:#15121a;color:#f2ece4;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #c{display:block;width:100%;height:100%;touch-action:none}
+  #panel{position:fixed;top:0;left:0;right:0;padding:14px 18px;
+    background:linear-gradient(#15121aee,#15121a00);pointer-events:none}
+  h1{margin:0;font-size:26px;letter-spacing:.01em}
+  #sub{font-size:17px;opacity:.72;margin-top:4px}
+  #ctl{position:fixed;left:18px;bottom:18px;display:flex;flex-wrap:wrap;gap:10px}
+  button{font:600 19px/1 inherit;padding:14px 20px;border-radius:12px;cursor:pointer;
+    background:#3a2b22;color:#ffd9b0;border:2px solid #b87333}
+  button:hover{background:#4d382b}
+  button[aria-pressed="true"]{background:#b87333;color:#1b1116;border-color:#ffd9b0}
+  #hint{position:fixed;right:18px;bottom:18px;font-size:17px;opacity:.6;text-align:right}
+  @media (max-width:640px){#hint{display:none}h1{font-size:21px}#sub{font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1>Copper Pipe Pi Terminal</h1>
+  <div id="sub">3D reconstruction from photos — approximate, not measured</div>
+</div>
+<div id="ctl">
+  <button id="bSpin" aria-pressed="true">Spin</button>
+  <button id="bWire" aria-pressed="true">Wiring</button>
+  <button id="bLab" aria-pressed="false">Labels</button>
+  <button id="bExp" aria-pressed="false">Explode</button>
+  <button id="bView">Top view</button>
+</div>
+<div id="hint">drag = rotate · scroll = zoom · right-drag = pan</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ================= scene =================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15121a);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 1, 5000);
+camera.position.set(330, 240, 430);
+
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'), antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+Object.assign(labelRenderer.domElement.style,{position:'fixed',top:'0',left:'0',pointerEvents:'none'});
+document.body.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.target.set(0, 70, 0);
+controls.minDistance = 120; controls.maxDistance = 1600;
+
+// ================= lights =================
+scene.add(new THREE.HemisphereLight(0xc3d6ff, 0x2b1b24, .6));
+const key = new THREE.DirectionalLight(0xfff1de, 2.1);
+key.position.set(280, 420, 340); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048);
+{const d=400, c=key.shadow.camera; c.left=-d;c.right=d;c.top=d;c.bottom=-d;c.far=1500;}
+scene.add(key);
+const rim  = new THREE.DirectionalLight(0xc9b2ff, 1.3); rim.position.set(-320,220,-300); scene.add(rim);
+const back = new THREE.DirectionalLight(0xffe0bd, 1.0); back.position.set(60,240,-420);  scene.add(back);
+const fill = new THREE.PointLight(0xffb070, .7, 900); fill.position.set(-120,90,220); scene.add(fill);
+
+// ================= ground =================
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1000, 64),
+  new THREE.MeshStandardMaterial({color:0x6b5f8a, roughness:.96}));
+ground.rotation.x = -Math.PI/2; ground.position.y = -2; ground.receiveShadow = true;
+scene.add(ground);
+
+// ================= materials =================
+const M = {
+  copper: new THREE.MeshStandardMaterial({color:0xb87333, metalness:.95, roughness:.35}),
+  solder: new THREE.MeshStandardMaterial({color:0xb9bcc2, metalness:.85, roughness:.42}),
+  brass:  new THREE.MeshStandardMaterial({color:0xd4af5a, metalness:.9,  roughness:.3}),
+  bezel:  new THREE.MeshStandardMaterial({color:0x14141a, metalness:.2,  roughness:.6}),
+  glass:  new THREE.MeshStandardMaterial({color:0x1b2230, metalness:.5,  roughness:.18}),
+  alu:    new THREE.MeshStandardMaterial({color:0xa9adb4, metalness:.8,  roughness:.45}),
+  pcb:    new THREE.MeshStandardMaterial({color:0x14683f, roughness:.7}),
+  black:  new THREE.MeshStandardMaterial({color:0x101014, roughness:.65}),
+  bboard: new THREE.MeshStandardMaterial({color:0xe6dcc0, roughness:.85}),
+  steel:  new THREE.MeshStandardMaterial({color:0xcfd3d8, metalness:.85, roughness:.3}),
+  white:  new THREE.MeshStandardMaterial({color:0xe8e6e0, roughness:.6}),
+};
+
+// ================= copper pipe kit =================
+const OD = 7.0, BEND = 14;
+function pipe(len, r=OD){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), M.copper);
+  m.castShadow = m.receiveShadow = true; return m;
+}
+function solderRing(r=OD*1.11){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3.0, 20), M.solder);
+  m.castShadow = true; return m;
+}
+function elbow(r=OD){
+  const m = new THREE.Mesh(new THREE.TorusGeometry(BEND, r, 14, 24, Math.PI/2), M.copper);
+  m.castShadow = m.receiveShadow = true; return m;
+}
+// rounded-rect frame of pipe in the XY plane, centred on the origin
+function pipeFrame(w, h){
+  const g = new THREE.Group(), hw = w/2, hh = h/2;
+  const runX = w - 2*BEND, runY = h - 2*BEND;
+  const run = (len, pos, axis, rings) => {
+    const p = pipe(len);
+    if(axis==='x') p.rotation.z = Math.PI/2;
+    p.position.copy(pos); g.add(p);
+    rings.forEach(t=>{
+      const s = solderRing();
+      if(axis==='x'){ s.rotation.z = Math.PI/2; s.position.set(pos.x + t*len/2, pos.y, pos.z); }
+      else          { s.position.set(pos.x, pos.y + t*len/2, pos.z); }
+      g.add(s);
+    });
+  };
+  run(runX, new THREE.Vector3(0,  hh, 0), 'x', [-.80, .80, .14]);
+  run(runX, new THREE.Vector3(0, -hh, 0), 'x', [-.80, .80, -.12]);
+  run(runY, new THREE.Vector3(-hw, 0, 0), 'y', [-.82, .82]);
+  run(runY, new THREE.Vector3( hw, 0, 0), 'y', [-.82, .82]);
+  [[ hw-BEND,  hh-BEND, 0], [-(hw-BEND),  hh-BEND, Math.PI/2],
+   [-(hw-BEND),-(hh-BEND), Math.PI], [ hw-BEND, -(hh-BEND), -Math.PI/2]]
+   .forEach(([x,y,rot])=>{ const e = elbow(); e.position.set(x,y,0); e.rotation.z = rot; g.add(e); });
+  return g;
+}
+
+// ================= layout =================
+// Two UPRIGHT frames standing in parallel, joined by one spine pipe at the top centre.
+const FW = 220, FH = 152;        // front frame (screen)
+const RW = 152, RH = 110;        // rear frame, smaller
+const GAP = 86;                  // front-to-back spacing
+const REAR_LIFT = 81;            // rear frame rides high, above the screen's top rail
+
+const machine = new THREE.Group();
+scene.add(machine);
+
+// ---------- FRONT: screen panel ----------
+const front = new THREE.Group();
+front.rotation.x = THREE.MathUtils.degToRad(5);   // slight backward lean
+front.position.set(0, FH/2, 0);
+machine.add(front);
+front.add(pipeFrame(FW, FH));
+
+const bezel = new THREE.Mesh(new THREE.BoxGeometry(FW-30, FH-28, 9), M.bezel);
+bezel.castShadow = bezel.receiveShadow = true; front.add(bezel);
+const glass = new THREE.Mesh(new THREE.BoxGeometry(FW-46, FH-48, 1.2), M.glass);
+glass.position.z = 5.4; front.add(glass);
+const sheen = new THREE.Mesh(new THREE.PlaneGeometry(FW-52, FH-54),
+  new THREE.MeshBasicMaterial({color:0x7183ad, transparent:true, opacity:.09}));
+sheen.position.z = 6.2; front.add(sheen);
+
+// back of the screen panel — this is where the Pi lives (photos 2 & 3)
+const backPlate = new THREE.Mesh(new THREE.BoxGeometry(FW-52, FH-48, 2.5), M.alu);
+backPlate.position.z = -6; backPlate.castShadow = backPlate.receiveShadow = true; front.add(backPlate);
+const driver = new THREE.Mesh(new THREE.BoxGeometry(72, 26, 3), M.pcb);
+driver.position.set(-18, -36, -9.5); front.add(driver);
+const ffc = new THREE.Mesh(new THREE.BoxGeometry(26, 34, .6), M.white);
+ffc.position.set(-18, -16, -8.6); front.add(ffc);
+
+[[-64,46],[64,46],[-64,-46],[64,-46]].forEach(([x,y])=>{
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(3,3,13,12), M.brass);
+  s.rotation.x = Math.PI/2; s.position.set(x,y,-13); s.castShadow = true; front.add(s);
+});
+
+// ---------- Raspberry Pi 4, bolted to the back of the screen panel ----------
+const pi = new THREE.Group();
+pi.rotation.y = Math.PI;                       // components face rearward
+const piBoard = new THREE.Mesh(new THREE.BoxGeometry(85, 56, 1.6), M.pcb);
+piBoard.castShadow = piBoard.receiveShadow = true; pi.add(piBoard);
+const hdr = new THREE.Mesh(new THREE.BoxGeometry(51, 5, 8.5), M.black);
+hdr.position.set(-2, 24, 5); pi.add(hdr);
+{
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(.7,.7,8), M.brass, 40);
+  const d = new THREE.Object3D(); let i=0;
+  for(let c=0;c<20;c++) for(let r=0;r<2;r++){
+    d.position.set(-24.1 + c*2.54, 22.7 + r*2.54, 10); d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
+  }
+  pi.add(inst);
+}
+const soc = new THREE.Mesh(new THREE.BoxGeometry(15,15,2.2), M.black); soc.position.set(-6,4,2); pi.add(soc);
+const ram = new THREE.Mesh(new THREE.BoxGeometry(11,9,1.6),  M.black); ram.position.set(10,8,2); pi.add(ram);
+const eth  = new THREE.Mesh(new THREE.BoxGeometry(16,14,13.5), M.steel); eth.position.set(34,16,7);  eth.castShadow=true; pi.add(eth);
+const usbA = new THREE.Mesh(new THREE.BoxGeometry(17,14,16),   M.steel); usbA.position.set(34,-5,8); usbA.castShadow=true; pi.add(usbA);
+const usbB = new THREE.Mesh(new THREE.BoxGeometry(17,14,16),   M.steel); usbB.position.set(34,-22,8);usbB.castShadow=true; pi.add(usbB);
+[-1.5,-18.5].forEach(y=>{
+  const b = new THREE.Mesh(new THREE.BoxGeometry(13,4,1), new THREE.MeshStandardMaterial({color:0x2b57c9}));
+  b.position.set(43, y, 8); pi.add(b);
+});
+const uc = new THREE.Mesh(new THREE.BoxGeometry(9,3,7), M.steel); uc.position.set(-28,-29,4); pi.add(uc);
+[-10,6].forEach(x=>{
+  const h = new THREE.Mesh(new THREE.BoxGeometry(8,3,6), M.steel); h.position.set(x,-29,4); pi.add(h);
+});
+pi.position.set(10, -14, -22);
+front.add(pi);
+
+// ---------- REAR: smaller frame with breadboard + module ----------
+const rear = new THREE.Group();
+rear.rotation.x = THREE.MathUtils.degToRad(7);
+rear.position.set(0, RH/2 + REAR_LIFT, -GAP);
+machine.add(rear);
+rear.add(pipeFrame(RW, RH));
+
+const bb = new THREE.Group();
+const bbBody = new THREE.Mesh(new THREE.BoxGeometry(62, 24, 7), M.bboard);
+bbBody.castShadow = true; bb.add(bbBody);
+{
+  const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.42,.42,1.4,5), M.black, 24*8);
+  const d = new THREE.Object3D(); let i=0;
+  for(let cx=0; cx<24; cx++) for(let cy=0; cy<8; cy++){
+    d.position.set(-28 + cx*2.45, -9 + cy*2.5, 3.9); d.rotation.x = Math.PI/2; d.updateMatrix();
+    inst.setMatrixAt(i++, d.matrix);
+  }
+  bb.add(inst);
+}
+bb.position.set(-36, 6, 7); rear.add(bb);
+
+const mod = new THREE.Mesh(new THREE.BoxGeometry(50, 32, 11), M.bezel);
+mod.position.set(40, 2, 8); mod.castShadow = true; rear.add(mod);
+const modFace = new THREE.Mesh(new THREE.BoxGeometry(40, 22, 1), M.glass);
+modFace.position.set(40, 2, 14); rear.add(modFace);
+
+const strap = new THREE.Mesh(new THREE.BoxGeometry(16, 26, 2), M.brass);
+strap.position.set(RW/2, -14, 5); strap.castShadow = true; rear.add(strap);
+const screw = new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,3,12), M.steel);
+screw.rotation.x = Math.PI/2; screw.position.set(RW/2, -14, 7); rear.add(screw);
+
+const cyl = new THREE.Group();
+cyl.add(new THREE.Mesh(new THREE.CylinderGeometry(7,7,44,20), M.white));
+cyl.add(new THREE.Mesh(new THREE.CylinderGeometry(7.6,7.6,12,20), M.copper));
+cyl.rotation.z = Math.PI/2; cyl.rotation.y = .2;
+cyl.position.set(26, -RH/2 - 4, 14); cyl.castShadow = true; rear.add(cyl);
+
+const jack = new THREE.Mesh(new THREE.CylinderGeometry(5,5,14,16), M.black);
+jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 6, -RH/2 + 10, 10); rear.add(jack);
+
+
+// ---------- SPINE: tee + pipe joining the two top rails ----------
+const spine = new THREE.Group();
+machine.add(spine);
+{
+  const yF = front.position.y + FH/2 * Math.cos(front.rotation.x);
+  const yR = rear.position.y  + RH/2 * Math.cos(rear.rotation.x);
+  const zF = -FH/2 * Math.sin(front.rotation.x);
+  const zR = -GAP - RH/2 * Math.sin(rear.rotation.x);
+  const a = new THREE.Vector3(0, yF, zF), b = new THREE.Vector3(0, yR, zR);
+  const mid = a.clone().add(b).multiplyScalar(.5), len = a.distanceTo(b);
+  const p = pipe(len * 1.02);
+  p.position.copy(mid);
+  p.lookAt(b); p.rotateX(Math.PI/2);
+  spine.add(p);
+  [a,b].forEach(pt=>{
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(OD*1.3, OD*1.3, 24, 20), M.copper);
+    t.rotation.z = Math.PI/2; t.position.copy(pt); t.castShadow = true; spine.add(t);
+    const ring = solderRing(OD*1.2);
+    ring.position.copy(pt); ring.position.z += (pt === a ? -16 : 16);
+    ring.rotation.x = Math.PI/2; spine.add(ring);
+  });
+}
+
+// ================= wiring =================
+const wires = new THREE.Group(); machine.add(wires);
+function wire(points, color, r=1.5){
+  const curve = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, r, 8, false),
+    new THREE.MeshStandardMaterial({color, roughness:.55}));
+  m.castShadow = true; return m;
+}
+const WCOL = [0xd93b3b,0x1f7fd6,0x2fa84f,0xf2c21b,0xe8e4de,0x1a1a1a,0xe07820,0x8e52c9,0x3ec8c8,0xc94f8e];
+
+for(let i=0;i<16;i++){
+  const o = (i-7.5)*1.6;
+  wires.add(wire([
+    [ 8+o*0.3,  142, -24],
+    [ 2+o,      168, -44],
+    [-14+o,     150, -72],
+    [-30+o*0.8, 116, -86]
+  ], WCOL[i%WCOL.length], .8));
+}
+const loose = [
+  [[[-26,120,-20],[-62,150,-52],[-74,120,-82],[-66, 96,-92]], 0xd93b3b],
+  [[[-10,106,-24],[-48, 92,-54],[-70, 70,-80],[-58, 46,-92]], 0x2fa84f],
+  [[[ 22,128,-22],[ 60,150,-50],[ 74,116,-80],[ 58, 90,-92]], 0x1f7fd6],
+  [[[ 36, 96,-24],[ 78, 78,-52],[ 92, 46,-76],[ 70, 20,-88]], 0xf2c21b],
+  [[[  0, 90,-26],[-14, 58,-56],[  6, 26,-82],[ 30,  8,-96]], 0xe8e4de],
+  [[[-34, 80,-22],[-82, 56,-40],[-98, 22,-20],[-86,  6, 16]], 0xe07820],
+  [[[ 30,112,-24],[ 86, 96,-34],[104, 54,-10],[ 92, 14, 22]], 0x8e52c9],
+  [[[ -6,132,-26],[-44,158,-62],[-86,132,-96],[-96, 84,-110]],0x3ec8c8],
+];
+loose.forEach(([pts,c])=>wires.add(wire(pts,c,1.5)));
+wires.add(wire([[-70,30,-96],[-104,14,-150],[-60,6,-220],[30,4,-250]], 0x1a1a1a, 2.4));
+
+// ================= labels =================
+function label(text, pos, parent){
+  const el = document.createElement('div');
+  el.textContent = text;
+  Object.assign(el.style,{font:'600 17px ui-sans-serif,system-ui,sans-serif', color:'#ffe6c6',
+    background:'rgba(24,18,28,.84)', border:'1px solid #b87333', padding:'5px 10px',
+    borderRadius:'8px', whiteSpace:'nowrap', transform:'translate(-50%,-50%)'});
+  const o = new CSS2DObject(el); o.position.set(...pos); (parent||scene).add(o); return o;
+}
+const labels = [
+  label('7" touchscreen',      [0, -92, 26], front),
+  label('Raspberry Pi 4',      [64, -26, -44], front),
+  label('soldered pipe frame', [-FW/2-60, 44, 0], front),
+  label('spine pipe + tees',   [78, 186, -44]),
+  label('breadboard',          [-96, 14, 22], rear),
+  label('module',              [92, 2, 26], rear),
+  label('power lead',          [30, 4, -250]),
+];
+labels.forEach(l=>l.visible = false);
+
+// ================= UI =================
+let spin = true, exploded = false;
+const $ = id => document.getElementById(id);
+const toggle = (btn,get,set)=>{ btn.onclick = ()=>{ set(!get()); btn.setAttribute('aria-pressed', String(get())); }; };
+toggle($('bSpin'), ()=>spin, v=>spin=v);
+toggle($('bWire'), ()=>wires.visible, v=>wires.visible=v);
+toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
+$('bExp').onclick = ()=>{ exploded = !exploded; $('bExp').setAttribute('aria-pressed', String(exploded)); };
+
+const VIEWS = [
+  ['Front view', [0, 110, 520]],
+  ['Top view',   [30, 430, 300]],
+  ['Rear view',  [-90, 190, -480]],
+  ['Side view',  [540, 150, 40]],
+];
+let vi = 0;
+$('bView').onclick = ()=>{
+  vi = (vi+1) % VIEWS.length;
+  spin = false; $('bSpin').setAttribute('aria-pressed','false');
+  camera.position.set(...VIEWS[vi][1]);
+  controls.target.set(0, 70, 0);
+  $('bView').textContent = VIEWS[(vi+1)%VIEWS.length][0];
+};
+$('bView').textContent = VIEWS[1][0];
+
+const explodeTargets = [
+  [bezel,0,0,30],[glass,0,0,48],[backPlate,0,0,-34],[driver,0,0,-54],[ffc,0,0,-46],
+  [pi,0,0,-72],[bb,0,0,44],[mod,0,0,44],[cyl,0,-36,20]
+];
+explodeTargets.forEach(t=>t.push(t[0].position.clone()));
+
+// ================= loop =================
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(()=>{
+  if(spin) machine.rotation.y += 0.0032;
+  explodeTargets.forEach(([obj,dx,dy,dz,home])=>{
+    obj.position.lerp(exploded ? home.clone().add(new THREE.Vector3(dx,dy,dz)) : home, .08);
+  });
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
