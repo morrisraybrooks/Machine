@@ -37,6 +37,8 @@ Open `index.html` in a browser. No build step, no install.
 
 ![Vacuum end plate](renders/09-vacuum-end.png)
 
+![Machine and cup](renders/12-with-cup.png)
+
 ![Covers shut](renders/10-covers-shut.png)
 
 ![Hatch open for the filters](renders/11-hatch-open.png)
@@ -109,6 +111,52 @@ one in the front, let into the vertical run at the same height with solder
 collars above and below. The plate is therefore inset at both ends of the bay
 so it clears them, and each barb's internal copper line runs to the tee in
 its own upright.
+
+## The vacuum cup
+
+The cup this machine drives, from
+[VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design).
+
+**Loaded from the real STLs, not redrawn here.** `cup/Shell.stl`,
+`cup/Cylinder.stl` and `cup/Chamber.stl` are copies of that repo's exports,
+so what you see is the printed geometry, not my approximation of it. They are
+already in millimetres and share one origin with each other, so they need no
+scaling — only Z-up turned into Y-up for three.js.
+
+| Button | What it does |
+|---|---|
+| `Cup` | Show or hide the cup and its two hoses |
+| `Corona insert` | Swap the plain cylinder for the corona chamber |
+
+### The two ports are mine, and they are a proposal
+
+This is the part to be careful about. The cup's own `PORTS.md` says plainly:
+
+> Both vacuum zones need a port and a hose. **Neither is modelled.** … the
+> shell and the inserts are sealed solids with no way to draw air out of
+> either zone.
+
+So the two barbs on the cup in this model are **not** a record of the part.
+I put them where that file says they should go — leg-zone port high on the
+outer flank of the arch, clitoral port out of the insert's dome — and I
+snapped both to points read out of the STL surfaces rather than estimated
+(the shell's outer flank reaches x = −29.6 at y 81, z 34; the insert's dome
+is about 10 mm in radius at z 66).
+
+`PORTS.md` also lists three ways to port the clitoral zone, each with a cost,
+and warns that the seal should be fixed before any port is placed. None of
+that is settled here.
+
+### Hose routing
+
+`CLITORAL` on the end plate runs to the insert; `SHELL` runs to the arch.
+The two cross in mid-air because the ports' left-to-right order on the plate
+is the opposite of the barbs' order on the cup. That is cosmetic, not a
+plumbing error.
+
+The cup is stood well clear of the machine — about 167 mm — since in use it
+is on the person, not on the bench, and the gap is what the hose run has to
+cover.
 
 ## Covers
 
