@@ -121,6 +121,24 @@ photograph: horizontal three-section table, scissor lift, wheeled base with
 foot bar, padded Goepel leg supports on swan-neck arms, and a stainless
 waste bowl under the foot end. The `Exam chair` button shows or hides it.
 
+The terminal and the cup **sit on the couch seat**. `machine` owns the spin,
+so the placement lives on a parent group: setting its position or rotation
+directly would be overwritten every frame. That parent matches the couch's
+turn, so the terminal sits square on the pad instead of askew across it, and
+all the view presets were raised 760 mm to follow.
+
+### Leg supports
+
+Not blocks. Each pad's cross-section is a crescent — rounded underside,
+scooped top — swept along a curved path with `ExtrudeGeometry`, so the calf
+sits down into a trough. On a swan-neck tube with a rail clamp, locking
+lever, and a knuckle the trough pivots on.
+
+One trap worth recording: `ExtrudeGeometry` maps the profile's +Y to the
+**binormal** of the extrude path, which for a path lying in the XY plane is
+±Z. The troughs therefore came out opening *sideways*; the mesh is rolled a
+quarter turn about its own length to put the scoop face upward.
+
 **It is a prop.** Nothing on it is plumbed to the machine, and no dimension
 comes from a real table — it is drawn to ordinary exam-table proportions,
 seat about 660 mm off the floor and roughly 1.5 m overall. That is why it
