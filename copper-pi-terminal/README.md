@@ -61,8 +61,13 @@ electronics:
   branch comes off the rail forward into the bay, clear of the backplate.
 - **Breadboard stack** — three strips up the left-hand side, with a
   16-pin DIP chip on the top one.
-- **GPIO breakout board** — dark PCB plugged into the lower strip, with
-  the 40-way ribbon running to the Pi.
+- **GPIO breakout board** — dark PCB seated on the lower strip, pin legs
+  down through the holes straddling the centre channel, gold pads on top
+  and a header on one edge. The 40-way ribbon plugs into that header and
+  runs over to the Pi's GPIO pins.
+- **Bay jumpers** — coloured links from the breakout pads up to the
+  breadboard strips, power rails linked down the stack, and a pair
+  running across to the pump.
 - Barrel jack at the lower left.
 
 **Wiring** — 16-way ribbon from the GPIO header to the breadboard, eight

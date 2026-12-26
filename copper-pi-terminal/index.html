@@ -281,8 +281,19 @@ brkPcb.castShadow = true; gpioBrk.add(brkPcb);
   gpioBrk.add(inst);
 }
 const brkHdr = new THREE.Mesh(new THREE.BoxGeometry(6, 21, 9), M.black);
-brkHdr.position.set(30, 0, 4); gpioBrk.add(brkHdr);
-gpioBrk.position.set(-56, -34, 11); rear.add(gpioBrk);
+brkHdr.position.set(30, 0, 5.5); gpioBrk.add(brkHdr);
+// pin legs going down through the board, straddling the centre channel
+{
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(.6,.6,7), M.steel, 2*20);
+  const d = new THREE.Object3D(); let i=0;
+  for(let c=0;c<20;c++) for(let r=0;r<2;r++){
+    d.position.set(-24 + c*2.54, -4 + r*5, -4.2); d.updateMatrix();
+    inst.setMatrixAt(i++, d.matrix);
+  }
+  gpioBrk.add(inst);
+}
+// sits on the lower strip's surface (strip top = 8.25), PCB 1.5 thick
+gpioBrk.position.set(-56, -34, 9); rear.add(gpioBrk);
 
 // ---------- vacuum pump: white head, copper strap, grey motor can ----------
 const cyl = new THREE.Group();                       // 'cyl' = the pump assembly
@@ -381,15 +392,36 @@ function wire(points, color, r=1.5){
 }
 const WCOL = [0xd93b3b,0x1f7fd6,0x2fa84f,0xf2c21b,0xe8e4de,0x1a1a1a,0xe07820,0x8e52c9,0x3ec8c8,0xc94f8e];
 
+// 40-way ribbon: Pi GPIO header -> the breakout board on the breadboard
+// Pi header sits near (12, 86, -27); breakout header near (-26, 42, -98).
 for(let i=0;i<16;i++){
-  const o = (i-7.5)*1.6;
+  const o = (i-7.5)*1.5;
   wires.add(wire([
-    [ 8+o*0.3,  142, -24],
-    [ 2+o,      168, -44],
-    [-14+o,     150, -72],
-    [-30+o*0.8, 116, -86]
+    [ 12 + o*0.9,  86, -31],
+    [  8 + o*0.8, 108, -52],
+    [ -8 + o*0.6,  92, -80],
+    [-22 + o*0.1,  58, -95],
+    [-26,     42 + o*0.9, -97]
   ], WCOL[i%WCOL.length], .8));
 }
+
+// ---- jumpers inside the bay, in the rear frame's own coordinates ----
+const bayWires = new THREE.Group(); rear.add(bayWires);
+const jump = (pts, col, r=1.1) => bayWires.add(wire(pts, col, r));
+// breakout pads up to the breadboard strips above it
+jump([[-78,-30,13],[-84,-18,22],[-82,  -2,12]], 0x2fa84f);   // green
+jump([[-70,-30,13],[-72,-14,20],[-64,   4,12]], 0xe07820);   // orange
+jump([[-62,-30,13],[-58,-12,20],[-50,   2,12]], 0xd93b3b);   // red
+jump([[-54,-30,13],[-44,-16,22],[-34,  10,12]], 0x1a1a1a);   // black
+jump([[-46,-30,13],[-30, -8,24],[-20,  18,12]], 0xe8e4de);   // white
+jump([[-38,-30,13],[-22,  2,26],[-14,  34,12]], 0x8e52c9);   // violet
+// strip to strip: power rails linked down the stack
+jump([[-104, 24,10],[-108, 12,16],[-104,  -14,10]], 0xd93b3b);
+jump([[ -28, 24,10],[ -22, 12,16],[ -28,  -14,10]], 0x1a1a1a);
+// breadboard across to the pump and the frame
+jump([[-28,  -2,12],[  4, -10,22],[ 14, -22,18]], 0xd93b3b);
+jump([[-28, -10,12],[  2, -22,22],[ 12, -30,18]], 0x1a1a1a);
+
 const loose = [
   [[[-26,120,-20],[-62,150,-52],[-74,120,-82],[-66, 96,-92]], 0xd93b3b],
   [[[-10,106,-24],[-48, 92,-54],[-70, 70,-80],[-58, 46,-92]], 0x2fa84f],
@@ -433,7 +465,7 @@ let spin = true, exploded = false;
 const $ = id => document.getElementById(id);
 const toggle = (btn,get,set)=>{ btn.onclick = ()=>{ set(!get()); btn.setAttribute('aria-pressed', String(get())); }; };
 toggle($('bSpin'), ()=>spin, v=>spin=v);
-toggle($('bWire'), ()=>wires.visible, v=>wires.visible=v);
+toggle($('bWire'), ()=>wires.visible, v=>{ wires.visible = v; bayWires.visible = v; });
 toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
 $('bExp').onclick = ()=>{ exploded = !exploded; $('bExp').setAttribute('aria-pressed', String(exploded)); };
 
