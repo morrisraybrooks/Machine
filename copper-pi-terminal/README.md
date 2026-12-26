@@ -31,15 +31,16 @@ between the bottom tees.
 A Raspberry Pi 4 is bolted to the back of this panel on brass standoffs:
 40-pin header, SoC, RAM, ethernet, USB3 stack, USB-C, micro-HDMI.
 
-**Rear frame** — same frame, no monitor. This is the bay for the pump and
-the electronics.
+**Rear frame** — same frame, no monitor. It is closed by a solid
+patinated copper backplate, and that plate carries the pump and the
+electronics:
 
-The **vacuum pump** is the white cylinder. The copper band round its
-middle is its mounting strap, with bolt lugs, clamping it down to a brass
-tab on the frame. Barbed hose ports on one end.
-
-Also in this bay: breadboard upper left, a dark module upper right, and a
-barrel jack.
+- **Vacuum pump** — white head, grey motor can, clamped by a copper strap
+  to a white plastic mounting block. Chrome angled barb on the head.
+- **Copper vacuum line** — bent tube arcing up from the pump, across the
+  plate, and down to a brass bulkhead fitting at the right edge.
+- **Two breadboards** — a full-size one and a smaller one below it.
+- Barrel jack at the lower left.
 
 **Wiring** — 16-way ribbon from the GPIO header to the breadboard, eight
 loose jumpers spanning the gap, and a power lead running out of the back.
@@ -51,6 +52,6 @@ frame spacing and the height of the rear frame are read off the pictures.
 
 Known guesses:
 
-- the dark module on the rear frame's right side — shape only, function unknown
-- exact pump dimensions and where the strap bolts to the frame
+- exact pump dimensions
+- the exact route of the copper vacuum line
 - exact gap between the two frames

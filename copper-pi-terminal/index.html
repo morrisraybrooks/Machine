@@ -101,6 +101,7 @@ const M = {
   bboard: new THREE.MeshStandardMaterial({color:0xe6dcc0, roughness:.85}),
   steel:  new THREE.MeshStandardMaterial({color:0xcfd3d8, metalness:.85, roughness:.3}),
   white:  new THREE.MeshStandardMaterial({color:0xe8e6e0, roughness:.6}),
+  plate:  new THREE.MeshStandardMaterial({color:0x8a6a3c, metalness:.75, roughness:.62}),
 };
 
 // ================= copper pipe kit =================
@@ -228,57 +229,75 @@ rear.position.set(0, RH/2, -GAP);
 machine.add(rear);
 rear.add(pipeFrame(RW, RH));
 
-const bb = new THREE.Group();
-const bbBody = new THREE.Mesh(new THREE.BoxGeometry(62, 24, 7), M.bboard);
-bbBody.castShadow = true; bb.add(bbBody);
-{
-  const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.42,.42,1.4,5), M.black, 24*8);
+// ---------- solid copper backplate: the rear frame is NOT open ----------
+const backSheet = new THREE.Mesh(new THREE.BoxGeometry(RW-26, RH-24, 2.5), M.plate);
+backSheet.position.z = 0; backSheet.castShadow = backSheet.receiveShadow = true;
+rear.add(backSheet);
+
+// ---------- breadboards: a full one and a smaller one ----------
+function breadboard(w, h, cols, rows){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6.5), M.bboard);
+  body.castShadow = true; g.add(body);
+  const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.4,.4,1.3,5), M.black, cols*rows);
   const d = new THREE.Object3D(); let i=0;
-  for(let cx=0; cx<24; cx++) for(let cy=0; cy<8; cy++){
-    d.position.set(-28 + cx*2.45, -9 + cy*2.5, 3.9); d.rotation.x = Math.PI/2; d.updateMatrix();
-    inst.setMatrixAt(i++, d.matrix);
+  const sx = (w-6)/(cols-1), sy = (h-6)/(rows-1);
+  for(let cx=0; cx<cols; cx++) for(let cy=0; cy<rows; cy++){
+    d.position.set(-(w-6)/2 + cx*sx, -(h-6)/2 + cy*sy, 3.6);
+    d.rotation.x = Math.PI/2; d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
   }
-  bb.add(inst);
+  g.add(inst);
+  return g;
 }
-bb.position.set(-50, 46, 7); rear.add(bb);
+const bb = breadboard(74, 30, 28, 10);
+bb.position.set(-56, 28, 5); rear.add(bb);
+const bb2 = breadboard(46, 22, 18, 8);
+bb2.position.set(-22, -6, 5); rear.add(bb2);
 
-const mod = new THREE.Mesh(new THREE.BoxGeometry(50, 32, 11), M.bezel);
-mod.position.set(52, 44, 8); mod.castShadow = true; rear.add(mod);
-const modFace = new THREE.Mesh(new THREE.BoxGeometry(40, 22, 1), M.glass);
-modFace.position.set(52, 44, 14); rear.add(modFace);
+// ---------- vacuum pump: white head, copper strap, grey motor can ----------
+const cyl = new THREE.Group();                       // 'cyl' = the pump assembly
+const pumpHead = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 24, 28), M.white);
+pumpHead.position.y = -16; pumpHead.castShadow = true; cyl.add(pumpHead);
+const motorCan = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 26, 28), M.steel);
+motorCan.position.y = 15; motorCan.castShadow = true; cyl.add(motorCan);
+const motorEnd = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 4, 20), M.black);
+motorEnd.position.y = 29; cyl.add(motorEnd);
+// copper strap clamped round the middle, between head and motor
+const band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 15, 28), M.copper);
+band.position.y = -1; band.castShadow = true; cyl.add(band);
+// chrome angled barb on the head end
+const barb = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 20, 14), M.steel);
+barb.position.set(0, -32, 6); barb.rotation.x = -.5; cyl.add(barb);
+cyl.rotation.z = Math.PI/2;
+cyl.position.set(22, -24, 12); rear.add(cyl);
 
-// ---------- vacuum pump ----------
-// The white cylinder IS the pump. The copper band round its middle is the
-// mounting strap that clamps it to the frame.
-const cyl = new THREE.Group();                       // 'cyl' = the pump
-const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 52, 28), M.white);
-pumpBody.castShadow = pumpBody.receiveShadow = true; cyl.add(pumpBody);
-// rounded ends
-[-26, 26].forEach(y=>{
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(11, 20, 12, 0, Math.PI*2, 0, Math.PI/2), M.white);
-  cap.position.y = y; cap.rotation.x = y < 0 ? Math.PI : 0; cyl.add(cap);
-});
-// copper mounting strap clamped round the middle
-const band = new THREE.Mesh(new THREE.CylinderGeometry(11.9, 11.9, 13, 28), M.copper);
-band.castShadow = true; cyl.add(band);
-// the strap's lugs, bolted together
-[-1,1].forEach(sz=>{
-  const lug = new THREE.Mesh(new THREE.BoxGeometry(3, 13, 7), M.copper);
-  lug.position.set(0, 0, sz*13.5); cyl.add(lug);
-});
-// barbed hose ports on one end
-[-4.5, 4.5].forEach(x=>{
-  const port = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 13, 12), M.white);
-  port.position.set(x, 33, 0); cyl.add(port);
-});
-cyl.rotation.z = Math.PI/2; cyl.rotation.y = .18;
-cyl.position.set(6, -30, 13); rear.add(cyl);
+// white plastic mounting block the strap bolts to
+const strap = new THREE.Mesh(new THREE.BoxGeometry(20, 16, 6), M.white);
+strap.position.set(22, -8, 6); strap.castShadow = true; rear.add(strap);
+const screw = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3, 12), M.steel);
+screw.rotation.x = Math.PI/2; screw.position.set(22, -8, 10); rear.add(screw);
 
-// brass tab on the frame that the strap bolts down to
-const strap = new THREE.Mesh(new THREE.BoxGeometry(14, 22, 2.5), M.brass);
-strap.position.set(6, -30, 2); strap.castShadow = true; rear.add(strap);
-const screw = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3, 12), M.steel);
-screw.rotation.x = Math.PI/2; screw.position.set(6, -30, 4); rear.add(screw);
+// ---------- copper vacuum line arcing across the plate ----------
+{
+  const pts = [
+    new THREE.Vector3( 6, -22, 16),
+    new THREE.Vector3( 2,   8, 14),
+    new THREE.Vector3(14,  34, 13),
+    new THREE.Vector3(50,  38, 13),
+    new THREE.Vector3(70,  18, 13),
+    new THREE.Vector3(74, -16, 13),
+    new THREE.Vector3(76, -40, 13),
+  ];
+  const tube = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, 3.2, 12, false), M.copper);
+  tube.castShadow = true; rear.add(tube);
+}
+
+// brass bulkhead fitting at the right edge
+const bulk = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 30, 16), M.brass);
+bulk.position.set(88, 16, 12); bulk.castShadow = true; rear.add(bulk);
+const bulkNut = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 6, 6), M.brass);
+bulkNut.position.set(88, 2, 12); rear.add(bulkNut);
 
 const jack = new THREE.Mesh(new THREE.CylinderGeometry(5,5,14,16), M.black);
 jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 10, -RH/2 + 14, 10); rear.add(jack);
@@ -356,9 +375,10 @@ const labels = [
   label('Raspberry Pi 4',      [64, -26, -44], front),
   label('soldered pipe frame', [-FW/2-60, 44, 0], front),
   label('mid tee + spine pipe', [86, 160, -48]),
-  label('breadboard',          [-108, 46, 22], rear),
-  label('module',              [104, 44, 26], rear),
-  label('vacuum pump',         [6, -30, 46], rear),
+  label('breadboards',         [-110, 28, 22], rear),
+  label('copper backplate',    [0, -62, 20], rear),
+  label('vacuum line',         [60, 48, 26], rear),
+  label('vacuum pump',         [22, -46, 34], rear),
   label('power lead',          [30, 4, -250]),
 ];
 labels.forEach(l=>l.visible = false);
@@ -390,7 +410,7 @@ $('bView').textContent = VIEWS[1][0];
 
 const explodeTargets = [
   [bezel,0,0,30],[glass,0,0,48],[backPlate,0,0,-34],[driver,0,0,-54],[ffc,0,0,-46],
-  [pi,0,0,-72],[bb,0,0,44],[mod,0,0,44],[cyl,0,-44,26]
+  [pi,0,0,-72],[bb,0,0,44],[bb2,0,0,34],[cyl,0,-44,26]
 ];
 explodeTargets.forEach(t=>t.push(t[0].position.clone()));
 
