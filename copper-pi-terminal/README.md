@@ -18,9 +18,14 @@ Open `index.html` in a browser. No build step, no install.
 
 ## What is modelled
 
-Two **identical** upright soldered copper pipe frames standing in parallel,
-joined by a spine pipe with tee fittings at the top centre. The build is
-symmetrical: the rear frame is the same as the front one, just open.
+Two **identical** upright soldered copper pipe frames standing in parallel.
+The build is symmetrical: the rear frame is the same as the front one,
+just open.
+
+Each frame carries a **tee in the middle of its top rail and another in
+the middle of its bottom rail**. The two frames are joined to each other
+by a spine pipe running between the top tees and a second spine pipe
+between the bottom tees.
 
 **Front frame** — 7" touchscreen, bezel, driver board and FFC ribbon.
 A Raspberry Pi 4 is bolted to the back of this panel on brass standoffs:
