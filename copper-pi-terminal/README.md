@@ -41,6 +41,8 @@ Open `index.html` in a browser. No build step, no install.
 
 ![The whole set-up](renders/13-scene.png)
 
+![Foot end, leg supports](renders/14-foot-end.png)
+
 ![Covers shut](renders/10-covers-shut.png)
 
 ![Hatch open for the filters](renders/11-hatch-open.png)
@@ -134,10 +136,39 @@ scooped top — swept along a curved path with `ExtrudeGeometry`, so the calf
 sits down into a trough. On a swan-neck tube with a rail clamp, locking
 lever, and a knuckle the trough pivots on.
 
-One trap worth recording: `ExtrudeGeometry` maps the profile's +Y to the
-**binormal** of the extrude path, which for a path lying in the XY plane is
-±Z. The troughs therefore came out opening *sideways*; the mesh is rolled a
-quarter turn about its own length to put the scoop face upward.
+One trap worth recording. `ExtrudeGeometry` with an `extrudePath` orients the
+profile by the curve's Frenet frame, so the scoop kept coming out facing
+sideways — the pads read as flat paddles aimed away from the couch. Rolling
+the mesh afterwards only moved the problem around.
+
+The fix was to stop fighting the frame: the trough is now a **straight**
+extrusion along +Z, which leaves the profile on its own axes so the opening
+is +Y by construction, then one `rotateY(-90°)` lays the length along X —
+a rotation that leaves Y alone. The cradle faces up whatever else is done
+to it.
+
+They were also far too big. The swan neck reached 400 mm from the rail
+clamp and the pad was 224 × 112 × 48 mm; now 264 mm and 172 × 76 × 33, with
+the clamps moved forward to the foot end of the rails.
+
+### Restraints
+
+Toggleable with the **Restraints** button, on by default.
+
+- **Leg.** Two cuffs over each cradle, with a buckle and tongue. After the
+  trough's `rotateY`, its width runs along Z and its opening faces +Y, so a
+  cuff arcs over it in the Y-Z plane.
+- **Waist.** A belt across the hips, lying on the seat pad, with a centre
+  buckle, a tail dropping over each pad edge and a D-ring anchor on the
+  frame each side.
+
+Both straps are built from flat segments stepped round an arc rather than
+swept along a curve. Box placement is fully predictable, which after the
+trough business is worth more than a perfectly smooth band.
+
+A `Foot end` view preset was added, because that is the one angle where the
+two supports can be checked against each other for symmetry. Every preset
+now carries its own camera target instead of one special case.
 
 **It is a prop.** Nothing on it is plumbed to the machine, and no dimension
 comes from a real table — it is drawn to ordinary exam-table proportions,

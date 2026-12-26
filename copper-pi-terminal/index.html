@@ -35,6 +35,7 @@
   <button id="bValve" aria-pressed="true">Pulse valve</button>
   <button id="bCup" aria-pressed="true">Cup</button>
   <button id="bChair" aria-pressed="true">Exam chair</button>
+  <button id="bStrap" aria-pressed="true">Restraints</button>
   <button id="bInsert" aria-pressed="false">Corona insert</button>
   <button id="bCov" aria-pressed="true">Covers</button>
   <button id="bHatch" aria-pressed="true">Open hatch</button>
@@ -1118,7 +1119,7 @@ scene.add(chairRig);
 
   // --- side rails the leg supports clamp to ---
   [-1, 1].forEach(sz => {
-    const rail = add(new THREE.CylinderGeometry(15, 15, 420, 14), CHROME, 330, TOP - 110, sz * 312);
+    const rail = add(new THREE.CylinderGeometry(15, 15, 430, 14), CHROME, 340, TOP - 110, sz * 312);
     rail.rotation.z = Math.PI/2;
   });
 
@@ -1128,82 +1129,147 @@ scene.add(chairRig);
   // sits down into a trough the way it does on the real support.
   const troughProfile = (() => {
     const p = new THREE.Shape();
-    p.moveTo(-56, 0);
-    p.bezierCurveTo(-60, -34, -34, -48,   0, -48);   // rounded underside
-    p.bezierCurveTo( 34, -48,  60, -34,  56,   0);
-    p.bezierCurveTo( 34, -11,  22, -17,   0, -17);   // scooped top face
-    p.bezierCurveTo(-22, -17, -34, -11, -56,   0);
+    p.moveTo(-38, 0);
+    p.bezierCurveTo(-41, -23, -23, -33,   0, -33);   // rounded underside
+    p.bezierCurveTo( 23, -33,  41, -23,  38,   0);
+    p.bezierCurveTo( 23,  -9,  15, -14,   0, -14);   // scooped top face
+    p.bezierCurveTo(-15, -14, -23,  -9, -38,   0);
     p.closePath();
     return p;
   })();
-  const troughPath = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-112, 0,  0),
-    new THREE.Vector3( -40, 15, 0),
-    new THREE.Vector3(  40, 15, 0),
-    new THREE.Vector3( 112, 0,  0),
-  ]);
+  // Built as a STRAIGHT extrusion, not swept along a path. ExtrudeGeometry
+  // with an extrudePath orients the profile by the curve's Frenet frame, and
+  // that kept rolling the scoop round to face sideways. Extruded straight
+  // along +Z the profile keeps its own axes, so the opening is +Y by
+  // construction; one rotation then lays the length along X, which leaves Y
+  // alone. No guessing about which way the cradle ends up facing.
+  // --- restraint webbing and buckles ---
+  const WEB    = new THREE.MeshStandardMaterial({color:0x191a1e, roughness:.9,  metalness:.02});
+  const BUCKLE = new THREE.MeshStandardMaterial({color:0xc9ced4, roughness:.28, metalness:.9});
+  const restraintParts = [];
+  // A strap is built from flat segments stepped round an arc in the Y-Z plane,
+  // not swept along a curve: box placement is fully predictable, which after
+  // the trough business is worth more than a smooth tube.
+  function arcStrap(parent, x, r, width, from, to, segs){
+    const g = new THREE.Group();
+    const step = (to - from) / segs;
+    for (let i = 0; i < segs; i++){
+      const th = from + step * (i + 0.5);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 6, r * step * 1.12), WEB);
+      seg.position.set(x, r * Math.cos(th), r * Math.sin(th));
+      seg.rotation.x = th;                 // box's +Z follows the tangent
+      seg.castShadow = true;
+      g.add(seg);
+    }
+    parent.add(g); restraintParts.push(g);
+    return g;
+  }
+
   const TROUGH = new THREE.ExtrudeGeometry(troughProfile, {
-    steps: 44, extrudePath: troughPath,
-    bevelEnabled: true, bevelThickness: 5, bevelSize: 5, bevelSegments: 4,
+    depth: 176, curveSegments: 22,
+    bevelEnabled: true, bevelThickness: 7, bevelSize: 7, bevelSegments: 5,
   });
+  TROUGH.translate(0, 0, -88);        // centre it on its own length
+  TROUGH.rotateY(-Math.PI / 2);       // length along X; the scoop still faces +Y
   TROUGH.computeVertexNormals();
 
   function legSupport(side){
     const g = new THREE.Group();
-    g.position.set(430, TOP - 110, side * 312);
+    g.position.set(486, TOP - 110, side * 312);
     chairRig.add(g);
 
     // rail clamp, with the locking lever that sets the height
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(64, 82, 58), FRAME);
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(56, 70, 50), FRAME);
     clamp.castShadow = true; g.add(clamp);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 50, 18), CHROME);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 44, 18), CHROME);
     collar.rotation.x = Math.PI/2; g.add(collar);
-    const lever = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 72, 12), PADBLK);
-    lever.rotation.set(0, 0, 0.5); lever.position.set(-26, -34, side * 40);
+    const lever = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 58, 12), PADBLK);
+    lever.rotation.set(0, 0, 0.5); lever.position.set(-22, -28, side * 34);
     g.add(lever);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(13, 16, 12), PADBLK);
-    ball.position.set(-44, -62, side * 40); g.add(ball);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(11, 16, 12), PADBLK);
+    ball.position.set(-36, -50, side * 34); g.add(ball);
 
     // swan neck, drawn as one continuous tube
     const neck = new THREE.Mesh(new THREE.TubeGeometry(
       new THREE.CatmullRomCurve3([
-        new THREE.Vector3(  0,   0, 0),
-        new THREE.Vector3( 22, 120, side *  26),
-        new THREE.Vector3( 78, 248, side * 118),
-        new THREE.Vector3(166, 306, side * 196),
-      ]), 48, 15, 12, false), CHROME);
+        new THREE.Vector3( 0,   0, 0),
+        new THREE.Vector3(14,  84, side *  16),
+        new THREE.Vector3(50, 168, side *  74),
+        new THREE.Vector3(108, 206, side * 124),
+      ]), 48, 13, 12, false), CHROME);
     neck.castShadow = true; g.add(neck);
 
     // knuckle where the trough pivots on the neck
-    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(23, 18, 14), FRAME);
-    knuckle.position.set(166, 306, side * 196);
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(19, 18, 14), FRAME);
+    knuckle.position.set(108, 206, side * 124);
     knuckle.castShadow = true; g.add(knuckle);
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 54, 10), PADBLK);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 46, 10), PADBLK);
     pin.rotation.z = Math.PI/2;
-    pin.position.set(166, 306, side * 196); g.add(pin);
+    pin.position.set(108, 206, side * 124); g.add(pin);
 
     // The padded trough. ExtrudeGeometry maps the profile's +Y to the path's
     // BINORMAL, which for a path lying in XY is +/-Z -- so the trough comes
     // out opening sideways. Rolling the mesh a quarter turn about its own
     // length puts the scoop face upward; the pivot group then aims it.
     const padPivot = new THREE.Group();
-    padPivot.position.set(236, 338, side * 236);
-    padPivot.rotation.y = side * -0.62;
-    padPivot.rotation.z = side * -0.16;          // tilt mirrors with the side
+    padPivot.position.set(152, 232, side * 156);
+    padPivot.rotation.y = side * -0.46;
+    padPivot.rotation.z = -0.26;                 // far end tipped up
     g.add(padPivot);
     const pad = new THREE.Mesh(TROUGH, PADBLK);
-    pad.rotation.x = -Math.PI/2;                 // scoop faces up
     pad.castShadow = true; pad.receiveShadow = true;
     padPivot.add(pad);
 
+    // LEG RESTRAINTS: two cuffs over each cradle. After the rotateY the
+    // trough's width runs along Z and its opening faces +Y, so a strap arcs
+    // over it in the Y-Z plane.
+    [-42, 38].forEach(sx => {
+      arcStrap(padPivot, sx, 44, 30, -1.32, 1.32, 11);
+      const bk = new THREE.Mesh(new THREE.BoxGeometry(34, 13, 20), BUCKLE);
+      bk.position.set(sx, 45, 0); bk.castShadow = true;
+      padPivot.add(bk); restraintParts.push(bk);
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 30), BUCKLE);
+      tongue.position.set(sx, 45, 20); padPivot.add(tongue);
+      restraintParts.push(tongue);
+    });
+
     // the bracket under it, joining trough to knuckle
-    const brk = new THREE.Mesh(new THREE.BoxGeometry(92, 22, 34), FRAME);
-    brk.position.set(202, 312, side * 214);
-    brk.rotation.y = side * -0.62; brk.rotation.z = 0.28;
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(70, 18, 28), FRAME);
+    brk.position.set(130, 216, side * 140);
+    brk.rotation.y = side * -0.48; brk.rotation.z = 0.28;
     g.add(brk);
     return g;
   }
   legSupport(-1); legSupport(1);
+
+  // --- WAIST RESTRAINT: a belt across the hips, anchored to both side rails ---
+  {
+    const BY = TOP + 6;                       // lying on the seat pad
+    [-1, 1].forEach(sz => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(78, 7, 258), WEB);
+      strap.position.set(120, BY, sz * 168);
+      strap.castShadow = true;
+      chairRig.add(strap); restraintParts.push(strap);
+      // the tail that drops over the pad edge to its anchor
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(72, 7, 104), WEB);
+      tail.position.set(120, BY - 34, sz * 320);
+      tail.rotation.x = sz * -0.95;
+      tail.castShadow = true;
+      chairRig.add(tail); restraintParts.push(tail);
+      // D-ring anchor on the frame
+      const dring = new THREE.Mesh(new THREE.TorusGeometry(22, 5, 8, 20), BUCKLE);
+      dring.position.set(120, BY - 72, sz * 330);
+      dring.rotation.y = Math.PI/2;
+      chairRig.add(dring); restraintParts.push(dring);
+    });
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(94, 17, 68), BUCKLE);
+    buckle.position.set(120, BY + 6, 0); buckle.castShadow = true;
+    chairRig.add(buckle); restraintParts.push(buckle);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(60, 20, 26), PADBLK);
+    slot.position.set(120, BY + 7, 0);
+    chairRig.add(slot); restraintParts.push(slot);
+  }
+  chairRig.userData.restraints = restraintParts;
 
   // --- stainless waste bowl under the foot end ---
   const bowl = add(new THREE.CylinderGeometry(118, 72, 96, 28, 1, true), CHROME, 505, 585, 0);
@@ -1238,6 +1304,8 @@ toggle($('bValve'), ()=>valve.visible, v=>{ valve.visible = v; valveHose.visible
 let hatchOpen = true, corona = false;
 toggle($('bCup'), ()=>cupRig.visible, v=>{ cupRig.visible = v; cupHoses.visible = v; });
 toggle($('bChair'), ()=>chairRig.visible, v=>chairRig.visible = v);
+toggle($('bStrap'), ()=>chairRig.userData.restraints[0].visible,
+       v=>chairRig.userData.restraints.forEach(o=>o.visible = v));
 toggle($('bInsert'), ()=>corona, v=>{
   corona = v;
   if (insertCyl)  insertCyl.visible  = !v;   // plain cylinder
@@ -1248,11 +1316,12 @@ toggle($('bHatch'), ()=>hatchOpen, v=>hatchOpen = v);
 $('bExp').onclick = ()=>{ exploded = !exploded; $('bExp').setAttribute('aria-pressed', String(exploded)); };
 
 const VIEWS = [
-  ['Front view', [0, 870, 520]],
-  ['Top view',   [30, 1190, 300]],
-  ['Rear view',  [-90, 950, -480]],
-  ['Side view',  [540, 910, 40]],
-  ['Whole scene',[1600, 1500, 2300]],
+  ['Front view', [0, 870, 520],      [0, 830, 0]],
+  ['Top view',   [30, 1190, 300],     [0, 830, 0]],
+  ['Rear view',  [-90, 950, -480],    [0, 830, 0]],
+  ['Side view',  [540, 910, 40],      [0, 830, 0]],
+  ['Foot end',   [1560, 1010, 470],   [470, 850, 145]],
+  ['Whole scene',[1600, 1500, 2300],  [0, 600, 0]],
 ];
 let vi = 0;
 $('bView').onclick = ()=>{
@@ -1261,7 +1330,7 @@ $('bView').onclick = ()=>{
   machine.rotation.y = 0;          // presets must give the same view every time
   camera.position.set(...VIEWS[vi][1]);
   // the wide view has to look at the middle of the whole set-up, not the box
-  controls.target.set(...(VIEWS[vi][0] === 'Whole scene' ? [0, 600, 0] : [0, 830, 0]));
+  controls.target.set(...VIEWS[vi][2]);
   $('bView').textContent = VIEWS[(vi+1)%VIEWS.length][0];
 };
 $('bView').textContent = VIEWS[1][0];
