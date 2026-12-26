@@ -33,6 +33,8 @@
   <button id="bWire" aria-pressed="true">Wiring</button>
   <button id="bLab" aria-pressed="false">Labels</button>
   <button id="bValve" aria-pressed="true">Pulse valve</button>
+  <button id="bCov" aria-pressed="true">Covers</button>
+  <button id="bHatch" aria-pressed="true">Open hatch</button>
   <button id="bExp" aria-pressed="false">Explode</button>
   <button id="bView">Top view</button>
 </div>
@@ -481,7 +483,7 @@ function textPlate(text, w, h){
   const tex = new THREE.CanvasTexture(cv);
   tex.anisotropy = 8;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-    new THREE.MeshStandardMaterial({map: tex, roughness:.8}));
+    new THREE.MeshStandardMaterial({map: tex, roughness:.8, side:THREE.DoubleSide}));
 }
 
 // ---------- VACUUM END PLATE: the right-hand end ----------
@@ -845,6 +847,7 @@ const labels = [
   label('the frame IS the vacuum tank', [-150, 120, 0]),
   label('fluid trap: knockout pot + float', [86, 62, 30], rear),
   label('hydrophobic PTFE filter', [60, 62, 80], rear),
+  label('hinged hatch: filter access', [96, 196, -56]),
   label('end plate: 12V jack, switch, HDMI, 2x USB, Cat5', [-168, -44, 56], rear),
   label('vacuum in: clitoral chamber', [172, 40, 38], rear),
   label('vacuum in: outer shell', [172, 20, 74], rear),
@@ -854,6 +857,76 @@ const labels = [
 ];
 labels.forEach(l=>l.visible = false);
 
+// ---------- TOP AND BOTTOM COVERS ----------
+// The frame's own rails carry them. The top is in two pieces: a fixed panel
+// over the board end, and a HINGED HATCH over the fluid traps and the PTFE
+// filters, because those are the only parts that need regular attention --
+// a pot to empty and a membrane to change. Everything else can stay shut.
+const covers = new THREE.Group();
+machine.add(covers);
+const CT = 2.5;                        // cover sheet thickness
+const CHW = FW/2 - OD;                 // sits between the uprights
+const CZ0 = 2, CZ1 = -GAP - 2;         // slight overhang front and back
+const CD  = CZ0 - CZ1, CZC = (CZ0 + CZ1) / 2;
+const TOPY = FH + OD/2 + CT/2;         // resting on top of the top rails
+const BOTY = -OD/2 - CT/2;             // hanging under the bottom rails
+const HINGE_X = 34;                    // the split, clear of the breadboard
+
+// --- bottom cover: one plain sheet, with louvres under the pump ---
+{
+  const b = new THREE.Mesh(new THREE.BoxGeometry(CHW*2, CT, CD), M.alu);
+  b.position.set(0, BOTY, CZC);
+  b.receiveShadow = true; b.castShadow = true;
+  covers.add(b);
+  // cooling louvres under the pump, which is the only thing that gets warm
+  for (let i = 0; i < 6; i++){
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 34), M.black);
+    sl.position.set(20 + i*9, BOTY - CT/2 - .3, -GAP + 32);
+    covers.add(sl);
+  }
+  // four tabs that clamp it to the bottom rails
+  [[-80, CZ0-6],[80, CZ0-6],[-80, CZ1+6],[80, CZ1+6]].forEach(([x, z])=>{
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(14, 7, 5), M.steel);
+    tab.position.set(x, BOTY + 3, z); covers.add(tab);
+  });
+}
+
+// --- top cover, fixed part: over the experimenter board and the screen ---
+{
+  const w = CHW + HINGE_X;
+  const t = new THREE.Mesh(new THREE.BoxGeometry(w, CT, CD), M.alu);
+  t.position.set((HINGE_X - CHW)/2, TOPY, CZC);
+  t.receiveShadow = true; t.castShadow = true;
+  covers.add(t);
+}
+
+// --- top cover, hinged hatch: the way in to the filters ---
+const hatch = new THREE.Group();
+hatch.position.set(HINGE_X, TOPY, CZC);     // pivot line runs front-to-back
+covers.add(hatch);
+{
+  const w = CHW - HINGE_X;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(w, CT, CD), M.alu);
+  panel.position.x = w/2;                    // swings up off the hinge line
+  panel.castShadow = true; panel.receiveShadow = true;
+  hatch.add(panel);
+  // lift tab on the free edge
+  const tab = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 26), M.steel);
+  tab.position.set(w - 3, 5, 0); hatch.add(tab);
+  // what it is for, printed on the lid
+  const lp = textPlate('FILTERS', 34, 9);
+  lp.rotation.x = -Math.PI/2; lp.rotation.z = Math.PI/2;
+  lp.position.set(w/2, CT/2 + 0.4, 0);
+  hatch.add(lp);
+}
+// hinge barrels along the split line
+[-42, 0, 42].forEach(z => {
+  const kn = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 20, 12), M.steel);
+  kn.rotation.x = Math.PI/2;
+  kn.position.set(HINGE_X, TOPY, CZC + z);
+  kn.castShadow = true; covers.add(kn);
+});
+
 // ================= UI =================
 let spin = true, exploded = false;
 const $ = id => document.getElementById(id);
@@ -862,6 +935,9 @@ toggle($('bSpin'), ()=>spin, v=>spin=v);
 toggle($('bWire'), ()=>wires.visible, v=>{ wires.visible = v; bayWires.visible = v; });
 toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
 toggle($('bValve'), ()=>valve.visible, v=>{ valve.visible = v; valveHose.visible = v; });
+let hatchOpen = true;
+toggle($('bCov'), ()=>covers.visible, v=>covers.visible = v);
+toggle($('bHatch'), ()=>hatchOpen, v=>hatchOpen = v);
 $('bExp').onclick = ()=>{ exploded = !exploded; $('bExp').setAttribute('aria-pressed', String(exploded)); };
 
 const VIEWS = [
@@ -883,7 +959,7 @@ $('bView').textContent = VIEWS[1][0];
 const explodeTargets = [
   [bezel,0,0,30],[glass,0,0,48],[backPlate,0,0,-34],[driver,0,0,-54],[ffc,0,0,-46],
   [pi,0,0,-72],[gpioBrk,-20,-18,52],[bb,-22,10,34],
-  [cyl,24,-18,54],[valve,38,14,60],[endPlate,-70,0,0],[vacPlate,70,0,0],[traps,40,30,0],[lowerDeck,0,0,-26]
+  [cyl,24,-18,54],[valve,38,14,60],[endPlate,-70,0,0],[vacPlate,70,0,0],[traps,40,30,0],[covers,0,80,0],[lowerDeck,0,0,-26]
 ];
 explodeTargets.forEach(t=>t.push(t[0].position.clone()));
 
@@ -894,6 +970,8 @@ addEventListener('resize', ()=>{
 });
 renderer.setAnimationLoop(()=>{
   if(spin) machine.rotation.y += 0.0032;
+  // the hatch swings up about the hinge line; -Z lifts its free (+X) edge
+  hatch.rotation.z += ((hatchOpen ? -1.15 : 0) - hatch.rotation.z) * .1;
   explodeTargets.forEach(([obj,dx,dy,dz,home])=>{
     obj.position.lerp(exploded ? home.clone().add(new THREE.Vector3(dx,dy,dz)) : home, .08);
   });

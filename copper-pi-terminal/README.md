@@ -37,6 +37,13 @@ Open `index.html` in a browser. No build step, no install.
 
 ![Vacuum end plate](renders/09-vacuum-end.png)
 
+![Covers shut](renders/10-covers-shut.png)
+
+![Hatch open for the filters](renders/11-hatch-open.png)
+
+The other renders above are shot with the covers hidden, so the bay can be
+seen. Toggle them back on with the `Covers` button.
+
 
 ## What is on the back plate
 
@@ -102,6 +109,33 @@ one in the front, let into the vertical run at the same height with solder
 collars above and below. The plate is therefore inset at both ends of the bay
 so it clears them, and each barb's internal copper line runs to the tee in
 its own upright.
+
+## Covers
+
+Top and bottom sheets, carried on the frame's own rails. Both are
+**toggleable** in the model — the `Covers` button.
+
+### The top is in two pieces
+
+| Piece | Why |
+|---|---|
+| Fixed panel | Over the screen and the experimenter board. Nothing under it needs regular attention, so it stays shut. |
+| **Hinged hatch** | Over the fluid traps and the PTFE filters. Three knuckles on a front-to-back hinge line, a lift tab on the free edge, and `FILTERS` printed on the lid. |
+
+The hatch is the maintenance door: a pot to empty and a membrane to change
+are the only jobs that come round often. The `Open hatch` button swings it.
+
+### Bottom
+
+One plain sheet with four clamp tabs, and cooling louvres under the pump —
+the only part in the bay that gets warm.
+
+### Not decided
+
+- How the covers fasten to the rails. Clamp tabs are drawn, but the real
+  fixing depends on what you can get round 1/2 in pipe.
+- Whether the hatch needs a catch to stay shut, or a stay to hold it open.
+- Material and thickness. Drawn as 2.5 mm sheet.
 
 ## Fluid traps — keeping body fluid out of the pump
 
