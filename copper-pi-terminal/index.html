@@ -145,9 +145,8 @@ function pipeFrame(w, h){
 // ================= layout =================
 // Two UPRIGHT frames standing in parallel, joined by one spine pipe at the top centre.
 const FW = 220, FH = 152;        // front frame (screen)
-const RW = 152, RH = 110;        // rear frame, smaller
-const GAP = 86;                  // front-to-back spacing
-const REAR_LIFT = 81;            // rear frame rides high, above the screen's top rail
+const RW = FW, RH = FH;          // rear frame is IDENTICAL to the front one
+const GAP = 96;                  // front-to-back spacing
 
 const machine = new THREE.Group();
 scene.add(machine);
@@ -213,8 +212,8 @@ front.add(pi);
 
 // ---------- REAR: smaller frame with breadboard + module ----------
 const rear = new THREE.Group();
-rear.rotation.x = THREE.MathUtils.degToRad(7);
-rear.position.set(0, RH/2 + REAR_LIFT, -GAP);
+rear.rotation.x = front.rotation.x;        // parallel, same lean
+rear.position.set(0, RH/2, -GAP);
 machine.add(rear);
 rear.add(pipeFrame(RW, RH));
 
@@ -230,26 +229,32 @@ bbBody.castShadow = true; bb.add(bbBody);
   }
   bb.add(inst);
 }
-bb.position.set(-36, 6, 7); rear.add(bb);
+bb.position.set(-50, 46, 7); rear.add(bb);
 
 const mod = new THREE.Mesh(new THREE.BoxGeometry(50, 32, 11), M.bezel);
-mod.position.set(40, 2, 8); mod.castShadow = true; rear.add(mod);
+mod.position.set(52, 44, 8); mod.castShadow = true; rear.add(mod);
 const modFace = new THREE.Mesh(new THREE.BoxGeometry(40, 22, 1), M.glass);
-modFace.position.set(40, 2, 14); rear.add(modFace);
+modFace.position.set(52, 44, 14); rear.add(modFace);
 
 const strap = new THREE.Mesh(new THREE.BoxGeometry(16, 26, 2), M.brass);
-strap.position.set(RW/2, -14, 5); strap.castShadow = true; rear.add(strap);
+strap.position.set(RW/2, 6, 5); strap.castShadow = true; rear.add(strap);
 const screw = new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,3,12), M.steel);
-screw.rotation.x = Math.PI/2; screw.position.set(RW/2, -14, 7); rear.add(screw);
+screw.rotation.x = Math.PI/2; screw.position.set(RW/2, 6, 7); rear.add(screw);
 
 const cyl = new THREE.Group();
 cyl.add(new THREE.Mesh(new THREE.CylinderGeometry(7,7,44,20), M.white));
 cyl.add(new THREE.Mesh(new THREE.CylinderGeometry(7.6,7.6,12,20), M.copper));
 cyl.rotation.z = Math.PI/2; cyl.rotation.y = .2;
-cyl.position.set(26, -RH/2 - 4, 14); cyl.castShadow = true; rear.add(cyl);
+cyl.position.set(18, -24, 10); cyl.castShadow = true; rear.add(cyl);
+// pump body + its outlet tubing
+const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(13,13,38,24), M.black);
+pumpBody.rotation.z = Math.PI/2; pumpBody.position.set(-34, -34, 12);
+pumpBody.castShadow = true; rear.add(pumpBody);
+const pumpCap = new THREE.Mesh(new THREE.CylinderGeometry(9,9,8,20), M.steel);
+pumpCap.rotation.z = Math.PI/2; pumpCap.position.set(-12, -34, 12); rear.add(pumpCap);
 
 const jack = new THREE.Mesh(new THREE.CylinderGeometry(5,5,14,16), M.black);
-jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 6, -RH/2 + 10, 10); rear.add(jack);
+jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 10, -RH/2 + 14, 10); rear.add(jack);
 
 
 // ---------- SPINE: tee + pipe joining the two top rails ----------
@@ -321,8 +326,9 @@ const labels = [
   label('Raspberry Pi 4',      [64, -26, -44], front),
   label('soldered pipe frame', [-FW/2-60, 44, 0], front),
   label('spine pipe + tees',   [78, 186, -44]),
-  label('breadboard',          [-96, 14, 22], rear),
-  label('module',              [92, 2, 26], rear),
+  label('breadboard',          [-108, 46, 22], rear),
+  label('module',              [104, 44, 26], rear),
+  label('pump',                [-34, -34, 34], rear),
   label('power lead',          [30, 4, -250]),
 ];
 labels.forEach(l=>l.visible = false);

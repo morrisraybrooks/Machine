@@ -18,16 +18,18 @@ Open `index.html` in a browser. No build step, no install.
 
 ## What is modelled
 
-Two upright soldered copper pipe frames standing in parallel, joined by a
-spine pipe with tee fittings at the top centre.
+Two **identical** upright soldered copper pipe frames standing in parallel,
+joined by a spine pipe with tee fittings at the top centre. The build is
+symmetrical: the rear frame is the same as the front one, just open.
 
 **Front frame** — 7" touchscreen, bezel, driver board and FFC ribbon.
 A Raspberry Pi 4 is bolted to the back of this panel on brass standoffs:
 40-pin header, SoC, RAM, ethernet, USB3 stack, USB-C, micro-HDMI.
 
-**Rear frame** — smaller, riding higher. Breadboard on the left, a dark
-module on the right, brass pipe-strap and screw, a white cylinder with a
-copper band, and a barrel jack.
+**Rear frame** — same frame, no monitor. This is the bay for the pump and
+the electronics: pump body, breadboard upper left, a dark module upper
+right, brass pipe-strap and screw, a white cylinder with a copper band,
+and a barrel jack.
 
 **Wiring** — 16-way ribbon from the GPIO header to the breadboard, eight
 loose jumpers spanning the gap, and a power lead running out of the back.
@@ -41,4 +43,5 @@ Known guesses:
 
 - the dark module on the rear frame's right side — shape only, function unknown
 - the white copper-banded cylinder — shape only
+- pump body shape and position
 - exact gap between the two frames
