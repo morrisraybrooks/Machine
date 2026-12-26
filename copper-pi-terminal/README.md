@@ -23,28 +23,147 @@ Open `index.html` in a browser. No build step, no install.
 
 ## Renders
 
-Stills rendered straight out of the model at 1600x1000, in `renders/`.
-
-![Three-quarter view](renders/01-hero.png)
-*`01-hero.png` — three-quarter, screen and bay together*
+![Hero](renders/01-hero.png)
 
 ![Front](renders/02-front.png)
-*`02-front.png` — front: the screen, with the rear frame's breadboard showing over the top*
 
 ![Top, into the bay](renders/03-top-bay.png)
-*`03-top-bay.png` — looking down into the bay between the frames*
-
-![Rear](renders/04-rear.png)
-*`04-rear.png` — rear*
-
-![Side](renders/05-side.png)
-*`05-side.png` — side: breadboard stack, GPIO breakout, pump, and the copper hose running to the brass tee*
 
 ![Exploded](renders/06-exploded.png)
-*`06-exploded.png` — exploded, layers pulled apart*
 
 ![Labelled](renders/07-labelled.png)
-*`07-labelled.png` — labelled parts*
+
+![I/O end plate](renders/08-io-end.png)
+
+![Vacuum end plate](renders/09-vacuum-end.png)
+
+
+## What is on the back plate
+
+One vertical copper plate in the rear frame. Bolted to it:
+
+- **Experimenter board** with the GPIO breakout plugged into it — the breakout
+  sits on the board, not on the plate
+- **Three vacuum pressure sensors** on the experimenter board (outer chamber,
+  tank, inner cylinder — MCP3008 channels 0, 1, 2), each with its port and line
+- Vacuum pump lying across the plate, held by a copper band strap that bolts
+  through two copper feet
+- **Thin small-bore copper tube** with brass unions running to the brass tee
+  in the frame — not hose
+
+The **Raspberry Pi is not on the plate** — it bolts directly to the back of
+the 7" touchscreen, on brass hex standoffs off the display board, and the
+40-way ribbon runs from there back to the breakout on the plate.
+
+The close-up photographs are taken with the machine held tilted back, which
+makes the boards look like they are lying on a shelf. They are not: there is
+one plate and it is vertical.
+
+## End plates
+
+There is one at each end of the bay.
+
+### Left end — I/O panel
+
+An aluminium plate closing the **left end** of the bay, between the two
+frames. Every socket body sits inside the bay with only its opening at the
+outer face, the way a real panel works.
+
+| Port | Notes |
+|---|---|
+| **12 V barrel jack** | Power inlet, brass panel nut |
+| **On/off switch** | Red rocker |
+| **HDMI** | Full-size |
+| **USB × 2** | Type-A, stacked pair |
+| **Cat5 / RJ45** | Network |
+
+Power and switch leads run off the back of the panel into the bay.
+
+### Right end — vacuum inlets
+
+Both ports sit **high on the plate, side by side**, and each carries a
+printed label: a header reading `VACUUM IN`, with `CLITORAL` and `SHELL`
+under their own barbs. High ports mean any liquid standing in a hose drains
+back toward the cup instead of being drawn into the machine — the same
+reasoning the cup's `PORTS.md` gives for keeping its own ports high on the
+shell.
+
+Two **bulkhead barbs** for the incoming vacuum lines: brass hex nut flush on
+the plate, a ribbed barb outside to push the hose onto, and a plain stub
+inside for the internal copper line.
+
+| Port | From |
+|---|---|
+| Upper | **Clitoral chamber** |
+| Lower | **Outer shell** |
+
+**Both uprights on this end carry a brass tee**, one in the rear frame and
+one in the front, let into the vertical run at the same height with solder
+collars above and below. The plate is therefore inset at both ends of the bay
+so it clears them, and each barb's internal copper line runs to the tee in
+its own upright.
+
+## Fluid traps — keeping body fluid out of the pump
+
+The cup this machine drives ([VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design))
+drains most fluid down the open channel between its legs. But over a long
+run, liquid will still be carried up the lines, and liquid reaching a
+diaphragm pump wrecks it.
+
+**Yes, there is a standard part for this.** The cup's own `PORTS.md` already
+calls for it: *"inline hydrophobic filter or PTFE vented disk at both ports"*.
+Two stages is the usual arrangement, and it is what medical suction canisters
+use:
+
+| Stage | Part | What it does |
+|---|---|---|
+| 1 | **Knockout pot** (fluid trap) | Clear pot. Liquid drops out by gravity. The outlet stand-pipe opens high, so liquid is never drawn over. A **float ball** rises and seals the outlet before the pot can overflow. |
+| 2 | **Hydrophobic PTFE membrane** | Passes air freely and **self-seals the instant it is wetted** — the last line of defence if the float sticks. |
+
+### One set per line, not one shared
+
+This matters. `PORTS.md` is explicit that the cup's two zones must stay
+separately plumbed:
+
+> They must stay **separately plumbed** … the ports must not reconnect them.
+
+A single shared pot would tie the leg zone and the clitoral zone together
+through its headspace, defeating the two-part design and corrupting the
+pressure reading. So there are **two pots and two filters**, one set per
+incoming line.
+
+### Mounted upright
+
+A knockout pot only works with gravity, so both are strapped vertically to
+the back plate. The rotary pulse valve moved to the bottom of the plate to
+make room.
+
+### Still to decide
+
+- Pot volume. Not sized here — that depends on how long a session runs.
+- Whether the pots should be removable for emptying and cleaning without
+  taking the machine apart. They almost certainly should be.
+- A drain or level mark.
+
+## The rotary pulse valve
+
+The chopper-disc assembly in the bay is a **proposed placement**. It is design
+only — nothing built, nothing measured — and it does not appear in any
+photograph of the machine, so its position here is a guess at where it would
+fit, not something observed. The `Pulse valve` button hides it.
+
+Design, CAD and bench rig: <https://github.com/morrisraybrooks/rotary-pulse-valve>
+
+It adds to the vacuum path rather than replacing anything:
+
+    TANK -> SOL4 -> [chopper disc] -> cup plenum -> insert
+                                          |
+                                          +-> bleed orifice -> atmosphere
+                                          +-> SOL5 -> atmosphere
+
+Modelled from the design doc's starting geometry: Ø40 mm disc, 6 × Ø3 mm holes
+on a 14 mm hole-circle radius, periphery seal, printed port plate and plenum,
+an interchangeable bleed insert, three printed standoffs and a guard.
 
 ## Size
 
@@ -52,12 +171,15 @@ Stills rendered straight out of the model at 1600x1000, in `renders/`.
 
 | | |
 |---|---|
-| Width | **10 in** (254 mm) |
-| Height | **6 in** (152 mm) |
+| Width | **9 in** (230 mm) |
+| Height | **5½ in** (138 mm) |
 | Depth | **5 in** (127 mm) |
 | Pipe | 1/2 in copper, 15.9 mm OD |
+| Screen bezel | 194 × 110 mm (7 in module) |
 
-All three come off a tape measure in the photos.
+Depth is off the tape measure. Width and height were tightened from the
+tape's 10 × 6 in so the frame sits snug round the touchscreen, as it does on
+the real machine.
 
 ## What is modelled
 
