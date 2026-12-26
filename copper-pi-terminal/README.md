@@ -21,6 +21,21 @@ Open `index.html` in a browser. No build step, no install.
 - **Explode** — separate the layers
 - **View** — cycles Front / Top / Rear / Side
 
+## Size
+
+1 unit in the model = 1 mm.
+
+| | |
+|---|---|
+| Height | **6 in** (152 mm) — measured |
+| Depth | **5 in** (127 mm) — measured |
+| Width | 9.5 in (241 mm) — *inferred, not measured* |
+| Pipe | 1/2 in copper, 15.9 mm OD |
+
+Height and depth come off a tape measure in the photos. Width is read
+from the straight-on shot and corrected for lens distortion, so it is the
+one dimension still to confirm.
+
 ## What is modelled
 
 Two **identical** upright soldered copper pipe frames standing in parallel.
@@ -45,7 +60,10 @@ electronics:
 - **Copper vacuum hose** — bent tube arcing up from the pump, across the
   plate, and into a **brass tee soldered into the right-hand vertical run
   of the frame**. That tee is how the pump charges the frame/tank.
-- **Two breadboards** — a full-size one and a smaller one below it.
+- **Breadboard stack** — three strips up the left-hand side, with a
+  16-pin DIP chip on the top one.
+- **GPIO breakout board** — dark PCB plugged into the lower strip, with
+  the 40-way ribbon running to the Pi.
 - Barrel jack at the lower left.
 
 **Wiring** — 16-way ribbon from the GPIO header to the breadboard, eight
@@ -58,7 +76,7 @@ frame spacing and the height of the rear frame are read off the pictures.
 
 Known guesses:
 
+- overall width (height and depth are measured)
 - exact pump dimensions
 - the exact route of the copper vacuum hose
 - where along the rail the brass tee actually sits
-- exact gap between the two frames

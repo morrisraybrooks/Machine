@@ -26,7 +26,7 @@
 <canvas id="c"></canvas>
 <div id="panel">
   <h1>Copper Pipe Pi Terminal</h1>
-  <div id="sub">The copper pipe frame is the vacuum tank · reconstruction from photos, not measured</div>
+  <div id="sub">The copper pipe frame is the vacuum tank · 9.5 × 6 × 5 inches</div>
 </div>
 <div id="ctl">
   <button id="bSpin" aria-pressed="true">Spin</button>
@@ -102,10 +102,11 @@ const M = {
   steel:  new THREE.MeshStandardMaterial({color:0xcfd3d8, metalness:.85, roughness:.3}),
   white:  new THREE.MeshStandardMaterial({color:0xe8e6e0, roughness:.6}),
   plate:  new THREE.MeshStandardMaterial({color:0x8a6a3c, metalness:.75, roughness:.62}),
+  navy:   new THREE.MeshStandardMaterial({color:0x1d2b4a, roughness:.65}),
 };
 
 // ================= copper pipe kit =================
-const OD = 7.0, BEND = 14;
+const OD = 7.95, BEND = 16;   // 1/2" copper tube: 15.9 mm OD
 function pipe(len, r=OD){
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), M.copper);
   m.castShadow = m.receiveShadow = true; return m;
@@ -156,9 +157,11 @@ function pipeFrame(w, h){
 
 // ================= layout =================
 // Two UPRIGHT frames standing in parallel, joined by one spine pipe at the top centre.
-const FW = 220, FH = 152;        // front frame (screen)
+// Measured off the tape: 6" tall, 5" deep overall. Width is inferred from
+// the straight-on photo, corrected for lens distortion. 1 unit = 1 mm.
+const FW = 241, FH = 152;        // 9.5" x 6"  (height measured, width inferred)
 const RW = FW, RH = FH;          // rear frame is IDENTICAL to the front one
-const GAP = 96;                  // front-to-back spacing
+const GAP = 127 - 2*OD;          // 5" overall front-to-back
 
 const machine = new THREE.Group();
 scene.add(machine);
@@ -170,23 +173,23 @@ front.position.set(0, FH/2, 0);
 machine.add(front);
 front.add(pipeFrame(FW, FH));
 
-const bezel = new THREE.Mesh(new THREE.BoxGeometry(FW-30, FH-28, 9), M.bezel);
+const bezel = new THREE.Mesh(new THREE.BoxGeometry(194, 110, 9), M.bezel);
 bezel.castShadow = bezel.receiveShadow = true; front.add(bezel);
-const glass = new THREE.Mesh(new THREE.BoxGeometry(FW-46, FH-48, 1.2), M.glass);
+const glass = new THREE.Mesh(new THREE.BoxGeometry(165, 100, 1.2), M.glass);
 glass.position.z = 5.4; front.add(glass);
-const sheen = new THREE.Mesh(new THREE.PlaneGeometry(FW-52, FH-54),
+const sheen = new THREE.Mesh(new THREE.PlaneGeometry(163, 98),
   new THREE.MeshBasicMaterial({color:0x7183ad, transparent:true, opacity:.09}));
 sheen.position.z = 6.2; front.add(sheen);
 
 // back of the screen panel — this is where the Pi lives (photos 2 & 3)
-const backPlate = new THREE.Mesh(new THREE.BoxGeometry(FW-52, FH-48, 2.5), M.alu);
+const backPlate = new THREE.Mesh(new THREE.BoxGeometry(190, 106, 2.5), M.alu);
 backPlate.position.z = -6; backPlate.castShadow = backPlate.receiveShadow = true; front.add(backPlate);
 const driver = new THREE.Mesh(new THREE.BoxGeometry(72, 26, 3), M.pcb);
 driver.position.set(-18, -36, -9.5); front.add(driver);
 const ffc = new THREE.Mesh(new THREE.BoxGeometry(26, 34, .6), M.white);
 ffc.position.set(-18, -16, -8.6); front.add(ffc);
 
-[[-64,46],[64,46],[-64,-46],[64,-46]].forEach(([x,y])=>{
+[[-86,46],[86,46],[-86,-46],[86,-46]].forEach(([x,y])=>{
   const s = new THREE.Mesh(new THREE.CylinderGeometry(3,3,13,12), M.brass);
   s.rotation.x = Math.PI/2; s.position.set(x,y,-13); s.castShadow = true; front.add(s);
 });
@@ -230,29 +233,56 @@ machine.add(rear);
 rear.add(pipeFrame(RW, RH));
 
 // ---------- solid copper backplate: the rear frame is NOT open ----------
-const backSheet = new THREE.Mesh(new THREE.BoxGeometry(RW-26, RH-24, 2.5), M.plate);
+const backSheet = new THREE.Mesh(new THREE.BoxGeometry(RW-30, RH-30, 2.5), M.plate);
 backSheet.position.z = 0; backSheet.castShadow = backSheet.receiveShadow = true;
 rear.add(backSheet);
 
-// ---------- breadboards: a full one and a smaller one ----------
+// ---------- breadboard stack + GPIO breakout (photo 3) ----------
 function breadboard(w, h, cols, rows){
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6.5), M.bboard);
   body.castShadow = true; g.add(body);
+  // blue/red power rail stripes along the long edges
+  [[-1,0x3454c4],[1,0xc43434]].forEach(([sy,col])=>{
+    const r = new THREE.Mesh(new THREE.BoxGeometry(w-6, .9, .4),
+      new THREE.MeshStandardMaterial({color:col, roughness:.7}));
+    r.position.set(0, sy*(h/2 - 3), 3.4); g.add(r);
+  });
   const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.4,.4,1.3,5), M.black, cols*rows);
   const d = new THREE.Object3D(); let i=0;
-  const sx = (w-6)/(cols-1), sy = (h-6)/(rows-1);
+  const sx = (w-8)/(cols-1), sy = (h-10)/(rows-1);
   for(let cx=0; cx<cols; cx++) for(let cy=0; cy<rows; cy++){
-    d.position.set(-(w-6)/2 + cx*sx, -(h-6)/2 + cy*sy, 3.6);
+    d.position.set(-(w-8)/2 + cx*sx, -(h-10)/2 + cy*sy, 3.5);
     d.rotation.x = Math.PI/2; d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
   }
   g.add(inst);
   return g;
 }
-const bb = breadboard(74, 30, 28, 10);
-bb.position.set(-56, 28, 5); rear.add(bb);
-const bb2 = breadboard(46, 22, 18, 8);
-bb2.position.set(-22, -6, 5); rear.add(bb2);
+// three strips stacked up the left-hand side
+const bb  = breadboard(86, 34, 30, 10);  bb.position.set(-66,  40, 5); rear.add(bb);
+const bb2 = breadboard(86, 34, 30, 10);  bb2.position.set(-66,   2, 5); rear.add(bb2);
+const bb3 = breadboard(86, 30, 30,  8);  bb3.position.set(-66, -34, 5); rear.add(bb3);
+
+// 16-pin DIP chip on the top strip
+const dip = new THREE.Mesh(new THREE.BoxGeometry(21, 7, 3.5), M.black);
+dip.position.set(-62, 40, 10); dip.castShadow = true; rear.add(dip);
+
+// GPIO breakout board plugged into the lower strip
+const gpioBrk = new THREE.Group();
+const brkPcb = new THREE.Mesh(new THREE.BoxGeometry(54, 21, 1.5), M.navy);
+brkPcb.castShadow = true; gpioBrk.add(brkPcb);
+{   // two rows of labelled pads
+  const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.6,.6,1.8,6), M.brass, 2*20);
+  const d = new THREE.Object3D(); let i=0;
+  for(let c=0;c<20;c++) for(let r=0;r<2;r++){
+    d.position.set(-24 + c*2.54, -4 + r*5, 1.2); d.rotation.x = Math.PI/2;
+    d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
+  }
+  gpioBrk.add(inst);
+}
+const brkHdr = new THREE.Mesh(new THREE.BoxGeometry(6, 21, 9), M.black);
+brkHdr.position.set(30, 0, 4); gpioBrk.add(brkHdr);
+gpioBrk.position.set(-56, -34, 11); rear.add(gpioBrk);
 
 // ---------- vacuum pump: white head, copper strap, grey motor can ----------
 const cyl = new THREE.Group();                       // 'cyl' = the pump assembly
@@ -386,7 +416,8 @@ const labels = [
   label('Raspberry Pi 4',      [64, -26, -44], front),
   label('soldered pipe frame', [-FW/2-60, 44, 0], front),
   label('mid tee + spine pipe', [86, 160, -48]),
-  label('breadboards',         [-110, 28, 22], rear),
+  label('breadboard stack',    [-128, 40, 22], rear),
+  label('GPIO breakout',       [-56, -58, 26], rear),
   label('copper backplate',    [0, -62, 20], rear),
   label('copper vacuum hose',  [46, 54, 26], rear),
   label('brass tee into frame',[RW/2 + 60, 8, 20], rear),
@@ -423,7 +454,7 @@ $('bView').textContent = VIEWS[1][0];
 
 const explodeTargets = [
   [bezel,0,0,30],[glass,0,0,48],[backPlate,0,0,-34],[driver,0,0,-54],[ffc,0,0,-46],
-  [pi,0,0,-72],[bb,0,0,44],[bb2,0,0,34],[cyl,0,-44,26]
+  [pi,0,0,-72],[bb,0,0,44],[bb2,0,0,34],[bb3,0,0,34],[gpioBrk,0,0,44],[cyl,0,-44,26]
 ];
 explodeTargets.forEach(t=>t.push(t[0].position.clone()));
 
