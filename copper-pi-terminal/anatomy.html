@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clitoral complex — labelled 3D anatomy</title>
+<style>
+  html,body{margin:0;height:100%;background:#dfe4e8;overflow:hidden;
+            font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  canvas{display:block;touch-action:none}
+
+  /* label layer */
+  #labels{position:fixed;inset:0;pointer-events:none}
+  #labels svg{position:absolute;inset:0;width:100%;height:100%}
+  .lab{position:absolute;transform:translate(-50%,-50%);
+       font-size:19px;font-weight:700;line-height:1.15;color:#10171d;
+       text-align:center;white-space:nowrap;
+       text-shadow:0 0 5px #dfe4e8,0 0 5px #dfe4e8,0 0 9px #dfe4e8,0 0 14px #dfe4e8}
+  .lab small{display:block;font-size:15px;font-weight:600;color:#3d4a55}
+
+  /* panel */
+  #ui{position:fixed;top:0;left:0;padding:16px 20px;
+      background:rgba(255,255,255,.82);border-bottom-right-radius:14px;
+      box-shadow:0 2px 14px rgba(0,0,0,.14)}
+  #ui h1{margin:0 0 10px;font-size:21px;letter-spacing:.01em;color:#10171d}
+  #ui label{display:block;font-size:17px;margin:7px 0;color:#1d2830;cursor:pointer}
+  #ui input{width:19px;height:19px;vertical-align:-4px;margin-right:9px;cursor:pointer}
+  #hint{position:fixed;left:20px;bottom:16px;font-size:16px;color:#54626d}
+  #state{position:fixed;top:0;right:0;padding:16px 20px;min-width:250px;
+         background:rgba(255,255,255,.86);border-bottom-left-radius:14px;
+         box-shadow:0 2px 14px rgba(0,0,0,.14)}
+  #state h2{margin:0 0 10px;font-size:19px;color:#10171d}
+  #state .row{display:flex;gap:9px;margin-bottom:12px}
+  #state button{flex:1;font-size:17px;font-weight:600;padding:10px 6px;
+       border:1.5px solid #9eacb6;border-radius:9px;background:#fff;color:#1d2830;cursor:pointer}
+  #state button.on{background:#1d2830;border-color:#1d2830;color:#fff}
+  #state input[type=range]{width:100%;height:28px;cursor:pointer}
+  #pct{font-size:17px;color:#1d2830;font-weight:600}
+  #cap{font-size:15px;color:#54626d;margin-top:3px}
+  #shot{width:100%;margin-top:12px;font-size:16px;font-weight:600;padding:9px;
+        border:1.5px solid #9eacb6;border-radius:9px;background:#fff;cursor:pointer}
+  .sw{display:inline-block;width:15px;height:15px;border-radius:4px;
+      vertical-align:-2px;margin-right:8px;border:1px solid rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <h1>Clitoral complex</h1>
+  <label><input type="checkbox" id="t-erectile" checked><span class="sw" style="background:#d98a9c"></span>Erectile tissue</label>
+  <label><input type="checkbox" id="t-bulbs" checked><span class="sw" style="background:#9c6a9e"></span>Vestibular bulbs</label>
+  <label><input type="checkbox" id="t-muscle" checked><span class="sw" style="background:#c9736e"></span>Levator ani</label>
+  <label><input type="checkbox" id="t-vessels" checked><span class="sw" style="background:#7a4f8c"></span>Vessels</label>
+  <label><input type="checkbox" id="t-bone" checked><span class="sw" style="background:#e4d8bb"></span>Pubic arch</label>
+  <label><input type="checkbox" id="t-tracts" checked><span class="sw" style="background:#b05a60"></span>Urethra &amp; vagina</label>
+  <label><input type="checkbox" id="t-labels" checked>Labels</label>
+  <label><input type="checkbox" id="t-spin">Auto-rotate</label>
+</div>
+
+<div id="state">
+  <h2>Tumescence</h2>
+  <div class="row">
+    <button id="b-before" class="on">Before</button>
+    <button id="b-after">After</button>
+  </div>
+  <input type="range" id="swell" min="0" max="100" value="0" step="1" autocomplete="off">
+  <div id="pct">0&thinsp;% engorged</div>
+  <div id="cap">Flaccid — resting baseline</div>
+  <button id="shot">Save PNG</button>
+</div>
+
+<div id="labels"><svg id="leaders"></svg></div>
+<div id="hint">drag to orbit · scroll to zoom</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const V = (x,y,z)=>new THREE.Vector3(x,y,z);
+const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------------- renderer / scene ---------------- */
+const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe4e8);
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth/innerHeight, 0.1, 100);
+let zoom = 6.2;
+camera.position.set(0, 0.45, zoom);
+
+/* ---------------- materials ---------------- */
+const M = (c,o={}) => new THREE.MeshPhysicalMaterial(Object.assign({
+  color:c, roughness:0.45, metalness:0, clearcoat:0.35, clearcoatRoughness:0.45
+}, o));
+
+const matErectile = M(0xd98a9c, { sheen:0.8, sheenColor:0xffb8c4, roughness:0.4 });
+const matCorpora  = M(0xcf7f93, { sheen:0.9, sheenColor:0xffb0bf, roughness:0.38 });
+const matBulb     = M(0x9c6a9e, { roughness:0.34, clearcoat:0.6 });
+const matMuscle   = M(0xc9736e, { roughness:0.62, clearcoat:0.15 });
+const matBone     = M(0xe4d8bb, { roughness:0.72, clearcoat:0.1 });
+const matArtery   = M(0xb33b43, { roughness:0.42 });
+const matVein     = M(0x5c4a94, { roughness:0.42 });
+const matTract    = M(0xb05a60, { roughness:0.55 });
+const matSkin     = new THREE.MeshPhysicalMaterial({
+  color:0xe8bda6, roughness:0.78, metalness:0, sheen:0.5,
+  sheenColor:0xf4d2bd, transparent:true, opacity:0.5, side:THREE.DoubleSide
+});
+
+/* ---------------- groups (toggleable layers) ---------------- */
+const root     = new THREE.Group(); scene.add(root);
+const gErect   = new THREE.Group();
+const gBulbs   = new THREE.Group();
+const gMuscle  = new THREE.Group();
+const gVessels = new THREE.Group();
+const gBone    = new THREE.Group();
+const gTracts  = new THREE.Group();
+const gSkin    = new THREE.Group();
+root.add(gErect, gBulbs, gMuscle, gVessels, gBone, gTracts, gSkin);
+
+/* ---------------- tumescence registry ----------------
+   t = 0  flaccid (before)      t = 1  fully engorged (after)
+   Erectile structures carry two vertex buffers and lerp between them. */
+const SW = { t: 0, shown: 0 };
+const swellVerts = [];   // {geo, a:Float32Array, b:Float32Array}
+const swellScale = [];   // {obj, a:Vector3, b:Vector3}
+const swellColor = [];   // {mat, a:Color, b:Color}
+
+function registerScale(obj, factor){
+  swellScale.push({ obj, a: obj.scale.clone(),
+                    b: obj.scale.clone().multiply(new THREE.Vector3(...factor)) });
+}
+function registerVerts(geoA, geoB){
+  swellVerts.push({ geo: geoA,
+                    a: Float32Array.from(geoA.attributes.position.array),
+                    b: Float32Array.from(geoB.attributes.position.array) });
+  geoB.dispose();
+}
+function registerColor(mat, engorged){
+  swellColor.push({ mat, a: mat.color.clone(), b: new THREE.Color(engorged) });
+}
+
+/* ---------------- geometry helpers ---------------- */
+function tube(points, r0, r1, mat, seg=64, radial=18){
+  const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
+  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
+  // taper the radius along the tube
+  const pos = g.attributes.position, nrm = g.attributes.normal;
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i=0; i<pos.count; i++){
+    const t = Math.floor(i/(radial+1)) / seg;
+    const r = r0 + (r1-r0)*t;
+    v.fromBufferAttribute(pos,i); n.fromBufferAttribute(nrm,i);
+    v.addScaledVector(n, r-1);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, mat);
+}
+
+function lumpySphere(r, lumps, amp, seg=64){
+  const g = new THREE.SphereGeometry(r, seg, Math.round(seg*0.7));
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    const n = v.clone().normalize();
+    const d = amp * (Math.sin(n.x*lumps)*Math.sin(n.y*lumps*1.3)*Math.sin(n.z*lumps*0.9));
+    v.addScaledVector(n, d);
+    p.setXYZ(i,v.x,v.y,v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/* grape-like cluster, as the vestibular bulbs appear in the reference */
+function cluster(side){
+  const grp = new THREE.Group();
+  const geo = new THREE.SphereGeometry(1, 20, 16);
+  let s = side*7919 + 104729;
+  const rnd = ()=> (s = (s*1103515245 + 12345) & 0x7fffffff, (s/0x7fffffff));
+  for (let i=0;i<46;i++){
+    const u = rnd()*Math.PI*2, w = Math.acos(2*rnd()-1), rr = Math.pow(rnd(),0.45);
+    const m = new THREE.Mesh(geo, matBulb);
+    m.position.set(
+      Math.sin(w)*Math.cos(u)*rr*0.30,
+      Math.cos(w)*rr*0.34,
+      Math.sin(w)*Math.sin(u)*rr*0.22
+    );
+    const sc = 0.055 + rnd()*0.055;
+    m.scale.setScalar(sc);
+    grp.add(m);
+  }
+  return grp;
+}
+
+/* ---------------- pubic arch (ischiopubic rami) ---------------- */
+[1,-1].forEach(sd=>{
+  gBone.add(tube([
+    [sd*0.06, 1.42, -0.10],
+    [sd*0.55, 1.34, -0.14],
+    [sd*1.02, 1.00, -0.26],
+    [sd*1.34, 0.46, -0.40],
+    [sd*1.46, -0.10, -0.52]
+  ], 0.21, 0.15, matBone, 48));
+  // iliac wing hint, upper outer
+  const wing = new THREE.Mesh(lumpySphere(1, 2.2, 0.12, 40), matBone);
+  wing.scale.set(0.46, 0.34, 0.14);
+  wing.position.set(sd*1.28, 1.26, -0.42);
+  wing.rotation.z = sd*0.5;
+  gBone.add(wing);
+});
+
+/* ---------------- clitoris: glans, body, crura ---------------- */
+const glans = new THREE.Mesh(lumpySphere(1, 4, 0.05, 48), matErectile);
+glans.scale.set(0.135, 0.165, 0.135);
+glans.position.set(0, 1.20, 0.26);
+gErect.add(glans);
+registerScale(glans, [1.30, 1.22, 1.34]);
+
+// body / shaft bending back under the arch
+gErect.add(tube([
+  [0, 1.19, 0.24],
+  [0, 1.07, 0.20],
+  [0, 0.94, 0.08]
+], 0.115, 0.135, matErectile, 24));
+
+// crura — the long legs running along the rami
+[1,-1].forEach(sd=>{
+  const path = [
+    [sd*0.03, 0.95, 0.10],
+    [sd*0.26, 0.82, 0.10],
+    [sd*0.54, 0.54, 0.06],
+    [sd*0.80, 0.14, 0.00],
+    [sd*0.96, -0.30, -0.08],
+    [sd*1.02, -0.66, -0.16]
+  ];
+  const flaccid  = tube(path, 0.150, 0.042, matErectile, 56);
+  const engorged = tube(path, 0.232, 0.070, matErectile, 56);
+  registerVerts(flaccid.geometry, engorged.geometry);
+  gErect.add(flaccid);
+});
+
+// corpora cavernosa — the swollen paired masses
+[1,-1].forEach(sd=>{
+  const m = new THREE.Mesh(lumpySphere(1, 5.5, 0.09, 72), matCorpora);
+  m.scale.set(0.235, 0.33, 0.215);
+  m.position.set(sd*0.285, 0.62, 0.06);
+  m.rotation.z = sd*0.16;
+  gErect.add(m);
+  registerScale(m, [1.42, 1.26, 1.52]);
+});
+
+/* ---------------- vestibular bulbs ---------------- */
+[1,-1].forEach(sd=>{
+  const c = cluster(sd);
+  c.position.set(sd*0.56, 0.05, 0.06);
+  c.rotation.z = sd*0.22;
+  gBulbs.add(c);
+  registerScale(c, [1.48, 1.34, 1.60]);
+  // stalk joining bulb to the crus
+  gBulbs.add(tube([
+    [sd*0.30, 0.30, 0.02],
+    [sd*0.44, 0.20, 0.04],
+    [sd*0.54, 0.14, 0.05]
+  ], 0.055, 0.075, matBulb, 20));
+});
+
+/* ---------------- urethra & vagina ---------------- */
+gTracts.add(tube([
+  [0, 0.34, 0.10],
+  [0, 0.20, 0.14],
+  [0, 0.06, 0.16],
+  [0, -0.02, 0.16]
+], 0.050, 0.068, matTract, 24));
+
+// vaginal canal, ridged
+const vag = tube([
+  [0, -0.02, 0.15],
+  [0, -0.28, 0.12],
+  [0, -0.62, 0.06],
+  [0, -0.92, -0.06]
+], 0.155, 0.135, matTract, 72, 28);
+(function ridge(g){
+  const p = g.attributes.position, n = g.attributes.normal;
+  const v = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i); q.fromBufferAttribute(n,i);
+    const d = Math.sin(v.y*46)*0.012 + Math.sin(v.y*23+1.1)*0.008;
+    v.addScaledVector(q, d); p.setXYZ(i,v.x,v.y,v.z);
+  }
+  g.computeVertexNormals();
+})(vag.geometry);
+gTracts.add(vag);
+
+/* ---------------- levator ani ---------------- */
+[1,-1].forEach(sd=>{
+  const sheet = tube([
+    [sd*0.98, -0.02, -0.48],
+    [sd*0.92, -0.38, -0.36],
+    [sd*0.74, -0.72, -0.24],
+    [sd*0.42, -0.98, -0.16],
+    [sd*0.10, -1.12, -0.12]
+  ], 0.235, 0.135, matMuscle, 56, 22);
+  // flatten into a sheet
+  sheet.scale.set(1, 1, 0.46);
+  gMuscle.add(sheet);
+
+  // fibre striations as thin surface tubes
+  for (let k=0;k<7;k++){
+    const o = -0.14 + k*0.047;
+    gMuscle.add(tube([
+      [sd*(0.94+o*0.2), 0.00+o, -0.42],
+      [sd*(0.74+o*0.3), -0.46+o*0.6, -0.26],
+      [sd*(0.34+o*0.4), -0.94+o*0.3, -0.16]
+    ], 0.016, 0.012, matMuscle, 36, 8));
+  }
+});
+
+// perineal body, the pale central tendon
+const perineal = new THREE.Mesh(lumpySphere(1, 3, 0.05, 32), M(0xefe2d6,{roughness:0.6}));
+perineal.scale.set(0.15, 0.09, 0.09);
+perineal.position.set(0, -1.05, 0.02);
+gMuscle.add(perineal);
+
+/* ---------------- vessels ---------------- */
+function vessel(pts, r, mat){ gVessels.add(tube(pts, r, r*0.5, mat, 48, 8)); }
+[1,-1].forEach(sd=>{
+  vessel([[sd*0.10,1.30,-0.06],[sd*0.52,1.10,-0.12],[sd*0.86,0.70,-0.22],
+          [sd*1.02,0.22,-0.34],[sd*1.06,-0.22,-0.44]], 0.034, matArtery);
+  vessel([[sd*0.16,1.26,-0.12],[sd*0.62,0.98,-0.20],[sd*0.92,0.52,-0.30],
+          [sd*1.10,0.00,-0.42]], 0.030, matVein);
+  vessel([[sd*0.40,0.84,-0.02],[sd*0.56,0.56,0.00],[sd*0.60,0.26,0.02]], 0.020, matArtery);
+  vessel([[sd*0.72,0.30,-0.16],[sd*0.80,-0.10,-0.14],[sd*0.72,-0.50,-0.08]], 0.022, matVein);
+  vessel([[sd*0.24,1.16,0.10],[sd*0.34,0.92,0.14],[sd*0.30,0.70,0.18]], 0.016, matArtery);
+});
+
+/* ---------------- surrounding soft tissue (translucent) ---------------- */
+[1,-1].forEach(sd=>{
+  const t = new THREE.Mesh(lumpySphere(1, 2, 0.06, 48), matSkin);
+  t.scale.set(0.95, 1.5, 0.75);
+  t.position.set(sd*1.85, -0.35, -0.35);
+  t.rotation.z = sd*0.22;
+  gSkin.add(t);
+});
+const mons = new THREE.Mesh(lumpySphere(1, 2.4, 0.05, 48), matSkin);
+mons.scale.set(1.25, 0.6, 0.55);
+mons.position.set(0, 1.75, -0.18);
+gSkin.add(mons);
+
+/* vasocongestion: engorged tissue darkens and reddens */
+registerColor(matErectile, 0xc05f78);
+registerColor(matCorpora,  0xb8536e);
+registerColor(matBulb,     0x7c4a82);
+
+function applySwell(t){
+  const e = t*t*(3-2*t);                       // smoothstep
+  const v = new THREE.Vector3();
+  swellScale.forEach(s=>{ s.obj.scale.copy(s.a).lerp(s.b, e); });
+  swellVerts.forEach(s=>{
+    const arr = s.geo.attributes.position.array;
+    for (let i=0;i<arr.length;i++) arr[i] = s.a[i] + (s.b[i]-s.a[i])*e;
+    s.geo.attributes.position.needsUpdate = true;
+    s.geo.computeVertexNormals();
+  });
+  swellColor.forEach(s=>{ s.mat.color.copy(s.a).lerp(s.b, e); });
+}
+
+/* ---------------- lights ---------------- */
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa6b0, 1.5));
+const key = new THREE.DirectionalLight(0xfff1e4, 2.4); key.position.set(2.0, 3.0, 3.6); scene.add(key);
+const fill= new THREE.DirectionalLight(0xdce8ff, 1.0); fill.position.set(-3.0, 0.6, 2.2); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffd9e4, 1.1); rim.position.set(-1.2,-1.6,-3.0); scene.add(rim);
+
+/* ---------------- labels ---------------- */
+const LABELS = [
+  { text:'Clitoris',  sub:'(glans)',          at:[0, 1.33, 0.30],    off:[0,  -120] },
+  { text:'Crura of',  sub:'clitoris',         at:[-0.92,-0.22,-0.04], off:[-205, -60] },
+  { text:'Corpora',   sub:'cavernosa',        at:[0.30, 0.74, 0.14], off:[ 215, -60] },
+  { text:'Vestibular',sub:'bulbs',            at:[-0.58, 0.06, 0.16], off:[-205,  55] },
+  { text:'Urethra',   sub:'',                 at:[0, 0.16, 0.20],    off:[-250, 150] },
+  { text:'Vagina',    sub:'',                 at:[0,-0.55, 0.22],    off:[   0, 180] },
+  { text:'Levator ani',sub:'muscle',          at:[-0.66,-0.62,-0.02], off:[-190, 120] },
+  { text:'Levator ani',sub:'muscle',          at:[0.66,-0.62,-0.02],  off:[ 190, 120] },
+  { text:'Pubic arch',sub:'(ischiopubic ramus)',at:[1.16, 0.74,-0.32],off:[ 205, 120] }
+];
+
+const layer = document.getElementById('labels');
+const svg   = document.getElementById('leaders');
+LABELS.forEach(L=>{
+  const el = document.createElement('div');
+  el.className = 'lab';
+  el.innerHTML = L.text + (L.sub ? '<small>'+L.sub+'</small>' : '');
+  layer.appendChild(el);
+  L.el = el;
+  L.line = document.createElementNS('http://www.w3.org/2000/svg','path');
+  L.line.setAttribute('stroke','#28333c');
+  L.line.setAttribute('stroke-width','1.6');
+  L.line.setAttribute('fill','none');
+  svg.appendChild(L.line);
+  L.anchor = V(...L.at);
+});
+
+function updateLabels(){
+  const show = document.getElementById('t-labels').checked;
+  const w = innerWidth, h = innerHeight;
+  LABELS.forEach(L=>{
+    if (!show){ L.el.style.display='none'; L.line.style.display='none'; return; }
+    const p = L.anchor.clone().applyMatrix4(root.matrixWorld).project(camera);
+    const behind = p.z > 1;
+    const ax = (p.x*0.5+0.5)*w, ay = (-p.y*0.5+0.5)*h;
+    const lx = clamp(ax + L.off[0], 90, w-90);
+    const ly = clamp(ay + L.off[1], 40, h-40);
+    const vis = !behind && ax>-200 && ax<w+200;
+    L.el.style.display  = vis ? 'block':'none';
+    L.line.style.display= vis ? 'block':'none';
+    if (!vis) return;
+    L.el.style.left = lx+'px';
+    L.el.style.top  = ly+'px';
+    const ex = lx + (ax>lx ? 54 : -54);
+    L.line.setAttribute('d', `M ${ex} ${ly} L ${(ex+ax)/2} ${ly} L ${ax} ${ay}`);
+  });
+}
+
+/* ---------------- layer toggles ---------------- */
+const bind = (id, grp)=>{
+  const cb = document.getElementById(id);
+  cb.addEventListener('change', ()=> grp.visible = cb.checked);
+};
+bind('t-erectile', gErect);
+bind('t-bulbs',    gBulbs);
+bind('t-muscle',   gMuscle);
+bind('t-vessels',  gVessels);
+bind('t-bone',     gBone);
+bind('t-tracts',   gTracts);
+
+/* ---------------- tumescence controls ---------------- */
+const slider = document.getElementById('swell');
+const pct    = document.getElementById('pct');
+const cap    = document.getElementById('cap');
+const bBefore= document.getElementById('b-before');
+const bAfter = document.getElementById('b-after');
+
+function describe(v){
+  if (v < 0.04) return 'Flaccid — resting baseline';
+  if (v < 0.35) return 'Early filling — crura and bulbs engorging';
+  if (v < 0.75) return 'Marked vasocongestion — corpora distended';
+  return 'Full tumescence — glans emerged, bulbs at peak';
+}
+function setSwell(v, moveSlider = true){
+  SW.t = clamp(v, 0, 1);
+  if (moveSlider) slider.value = Math.round(SW.t*100);
+  pct.innerHTML = Math.round(SW.t*100) + '\u2009% engorged';
+  cap.textContent = describe(SW.t);
+  bBefore.classList.toggle('on', SW.t < 0.02);
+  bAfter .classList.toggle('on', SW.t > 0.98);
+}
+slider.addEventListener('input', ()=> setSwell(slider.value/100, false));
+bBefore.addEventListener('click', ()=> setSwell(0));
+bAfter .addEventListener('click', ()=> setSwell(1));
+
+// browsers restore form state across reloads, and do it after scripts run:
+// pageshow fires last, so pin the opening state to flaccid there too.
+function resetToFlaccid(){
+  slider.value = 0;
+  setSwell(0);
+  applySwell(0);
+  SW.shown = 0;
+}
+resetToFlaccid();
+addEventListener('pageshow', resetToFlaccid);
+
+document.getElementById('shot').addEventListener('click', ()=>{
+  const tag = SW.t < 0.02 ? 'before' : SW.t > 0.98 ? 'after' : Math.round(SW.t*100)+'pct';
+  const a = document.createElement('a');
+  a.download = `anatomy-${tag}-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'')}.png`;
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+});
+
+/* ---------------- controls ---------------- */
+let dragging=false, px=0, py=0, rotY=0, rotX=0, tRotY=0, tRotX=0;
+renderer.domElement.addEventListener('pointerdown', e=>{
+  dragging=true; px=e.clientX; py=e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+addEventListener('pointerup', ()=> dragging=false);
+addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  tRotY += (e.clientX-px)*0.006;
+  tRotX  = clamp(tRotX + (e.clientY-py)*0.004, -0.9, 0.9);
+  px=e.clientX; py=e.clientY;
+});
+addEventListener('wheel', e=>{ zoom = clamp(zoom + e.deltaY*0.0025, 3.0, 11); }, {passive:true});
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------------- loop ---------------- */
+function animate(){
+  requestAnimationFrame(animate);
+  if (document.getElementById('t-spin').checked && !dragging) tRotY += 0.0035;
+  if (Math.abs(SW.shown - SW.t) > 0.0005){
+    SW.shown += (SW.t - SW.shown) * 0.12;
+    applySwell(SW.shown);
+  }
+  rotY += (tRotY-rotY)*0.09;
+  rotX += (tRotX-rotX)*0.09;
+  root.rotation.y = rotY;
+  root.rotation.x = rotX;
+  camera.position.z += (zoom - camera.position.z)*0.08;
+  camera.lookAt(0, 0.25, 0);
+  root.updateMatrixWorld();
+  renderer.render(scene, camera);
+  updateLabels();
+}
+animate();
+</script>
+</body>
+</html>
