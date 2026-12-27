@@ -70,6 +70,10 @@
   <label>Glans inside the mouth
     <input type="number" id="depth" value="24" min="-10" max="80" step="1"> mm</label>
   <label>Complex size <input type="number" id="cscale" value="110" min="30" max="150" step="1"> %</label>
+  <label>Complex up / down <input type="number" id="cdrop" value="-5" min="-40" max="40" step="1"> %</label>
+  <label>Glans &amp; shaft tilt <input type="number" id="stand" value="0" min="-30" max="40" step="1"> &deg;</label>
+  <p class="note">Stands the glans and shaft up about the genu. Affects the engorged shape only &mdash; the resting curve is unchanged.</p>
+  <p class="note">Per cent of shell height (147 mm), along the shell's own axis.</p>
   <button class="go" id="b-fitc">Largest complex this cup fits</button>
   <div class="num" id="cfit"></div>
   <label><input type="checkbox" id="t-context">Stylised context <small>(not to scale)</small></label>
@@ -184,8 +188,47 @@ function placeClitoris(){
   /* the group's origin IS the glans tip, so scaling here keeps the glans
      pinned at the bore entry and shrinks the complex back away from it */
   clit.scale.setScalar(complexScale());
-  clit.position.set(BORE.x, BORE.y, BORE.mouthZ + depth);
+  /* The bore point is given in the cup's OWN coordinates, so it has to
+     be taken through the cup's transform. Placing the complex at world
+     (0, BORE.y, z) ignored every cup offset and tilt, and left the glans
+     sitting off the bore axis. */
+  cup.updateMatrixWorld(true);
+  clit.position.copy(
+    new THREE.Vector3(BORE.x, BORE.y, BORE.mouthZ + depth).applyMatrix4(cup.matrixWorld)
+  );
+  /* The whole complex sits in the cup's frame, so the erect body - which
+     stands straight out along its own +z - already runs down the barrel.
+     Bending the glans alone to meet a tilted bore kinked it at the join. */
+  clit.quaternion.copy(cup.quaternion);
+  if (C.glansPivot) C.glansPivot.rotation.x = 0;
   clit.updateMatrixWorld(true);
+
+  /* Aiming swings the glans off the axis, because it pivots at its base
+     rather than about its own centreline. Shift the whole complex by
+     that offset so the glans runs ON the bore axis, not beside it. */
+  if (C.glansPivot){
+    const glansMesh = C.parts.glansShaft[0];
+    glansMesh.updateMatrixWorld(true);
+    const centre = new THREE.Vector3().setFromMatrixPosition(glansMesh.matrixWorld);
+    const inCup = centre.clone().applyMatrix4(
+      new THREE.Matrix4().copy(cup.matrixWorld).invert());
+    const offCup = new THREE.Vector3(inCup.x - BORE.x, inCup.y - BORE.y, 0);
+    const offWorld = offCup.applyMatrix4(
+      new THREE.Matrix4().extractRotation(cup.matrixWorld));
+    clit.position.sub(offWorld);
+    clit.updateMatrixWorld(true);
+  }
+
+  /* Shift the complex along the shell's own axis, as a percentage of
+     shell height - so it stays correct whatever the cup's tilt. */
+  const dropPct = parseFloat(document.getElementById('cdrop').value) || 0;
+  if (dropPct){
+    const SHELL_H = 147.4;
+    const up = new THREE.Vector3(0, 1, 0).applyMatrix4(
+      new THREE.Matrix4().extractRotation(cup.matrixWorld));
+    clit.position.addScaledVector(up, SHELL_H * dropPct / 100);
+    clit.updateMatrixWorld(true);
+  }
   reportGeometry();
 }
 
@@ -281,13 +324,21 @@ function placeCup(){
   cup.rotation.x = tilt;
   cup.updateMatrixWorld(true);
 }
+document.getElementById('cdrop').addEventListener('input', placeClitoris);
+document.getElementById('stand').addEventListener('input', ()=>{
+  if (C.setStand) C.setStand(parseFloat(document.getElementById('stand').value) || 0);
+  placeClitoris();
+});
 ['cupY','cupZ','cupP'].forEach(id=>
-  document.getElementById(id).addEventListener('input', placeCup));
+  document.getElementById(id).addEventListener('input', ()=>{ placeCup(); placeClitoris(); }));
 /* The seated pose, found by sweeping: glans and shaft fully drawn into
    the bore, crura clear of the shell. */
 /* depth 24 at 110%: the bulbs enter the cup either side of the central
    drain slot (they sit at x 23-34, the slot is +-10 to +-15), clearing
    the shell by 2.5 mm, while the tube takes 84% of the glans and shaft. */
+/* NOTE: the complex is registered to the bore, so it now moves and turns
+   WITH the cup. Up/down, In/out and Tilt therefore change the camera view
+   only - they no longer change the fit. Only depth and size do. */
 const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:110 };
 function restoreSeated(){
   cupOffset.set(0,0,0); cupScale = 1;
@@ -536,7 +587,7 @@ function autoFit(){
   cupOffset.set(tMid.x - cMid.x*cupScale,
                 tMid.y - cMid.y*cupScale,
                 tMid.z - cMid.z*cupScale);
-  ['cupY','cupZ','cupP'].forEach(id=> document.getElementById(id).value = 0);
+['cupY','cupZ','cupP'].forEach(id=> document.getElementById(id).value = 0);
   placeCup();
 
   /* where did the bore end up, relative to the glans it should be on? */

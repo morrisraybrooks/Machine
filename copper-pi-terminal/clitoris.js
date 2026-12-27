@@ -25,9 +25,20 @@ const V = (x,y,z)=>new THREE.Vector3(x,y,z);
 
 /* All dimensions in mm. r = [flaccid, engorged] radii. */
 export const DIMS = {
-  glans:  { centre:[0,0,-4.0], semi:[4.0,3.5,4.5], swell:[1.38,1.36,1.33] },
+  /* Cross-section is circular (x = y) so swelling cannot make it oval:
+     the glans must get bigger, not distorted. It swells more in length
+     than girth, and is sized to approach the bore without filling it -
+     at 110% it reaches about 16.3 mm across inside a 20 mm bore. */
+  glans:  { centre:[0,0,-4.2], semi:[4.0,4.0,4.8], swell:[1.85,1.85,2.05],
+            pivot:[0,0,-8.0], pivotErect:[0.0,9.7,4.68] },
 
+  /* The body CHANGES SHAPE, it does not just thicken. At rest it curves
+     back and down under the hood; erect it straightens and stands proud,
+     projecting forward instead of tucking under. The genu stays put -
+     it is anchored at the symphysis - so all the travel is at the free
+     end, which swings forward and up. */
   body:   { path:[[0,0,-7.5],[0,5.5,-10.5],[0,11.5,-15.5],[0,16,-21],[0,18,-26]],
+            pathErect:[[0,9.77,5.17],[0,12.21,-1.8],[0,14.99,-9.83],[0,17.19,-18.28],[0,18.0,-26.0]],
             r:[[4.0,5.5],[6.5,8.5]] },          // [tip r, genu r] per state
 
   /* The crura follow the cup's two leg channels, which were measured from
@@ -36,16 +47,20 @@ export const DIMS = {
      it diagonally, which left the legs empty. ~90 mm is the long end of
      the usual 50-90 mm range, so this is the cup telling us what it was
      designed around. */
-  crus:   { path:[[0,18,-26],[17,11,-29],[27,-2,-31],[32,-21,-31],[33,-43,-28],[32,-60,-22]],
-            r:[[7.0,2.5],[11.0,4.0]] },
-
-  /* The bulbs flank the VESTIBULE, which lies well behind and below the
-     glans - not just under it. Sitting them 15 mm back put them against
-     the shell at every insertion depth; the vestibule is more like
-     26-40 mm back, which is also what keeps them off the shell.
-     They are also set wider (centres 16-26 mm off the midline) so they
-     pass EITHER SIDE of the shell's central drain slot, measured at
-     +-10 mm wide (+-15 mm at its widest), rather than straddling it. */
+  /* Crura follow the cup's leg channel, which was MEASURED rather than
+     guessed: for each height the leg's own surface vertices (x > 12) were
+     taken as a slab, their centroid giving the channel centre and their
+     10th-percentile radius the inner wall. Those centres, converted from
+     shell coordinates into this frame (complex origin sits at shell
+     0, 87.5, 32.3), are the path below. It stops about 80 mm along, which
+     keeps the crus inside the usual 50-90 mm range instead of running the
+     full length of the channel. Measured inner radius of the channel runs
+     4.5 mm at the top to about 10 mm lower down, so the crus is kept
+     thinner than the earlier guess to clear it. */
+  crus:   { path:[[0,18,-26],[14,18.5,-23],[26,17.5,-20.3],[30,10,-13.3],
+                  [32,2.5,-10.3],[35,-5,-9.3],[34,-12.5,-9.3],
+                  [29,-20,-15.3],[29,-27.5,-17.3]],
+            r:[[5.0,2.2],[7.5,3.4]] },
   bulb:   { path:[[16,4,-26],[21,-5,-31],[25,-15,-35],[26,-26,-37],[24,-37,-37]],
             prof:[[0.42,1.0,0.62],[0.42,1.0,0.66]],   // shape along length
             rmax:[7.0,12.0] }
@@ -180,8 +195,8 @@ export function buildClitoris(materials){
     clearcoat:0.72, clearcoatRoughness:0.26,
     bumpMap:grain, bumpScale:0.05 });
 
-  const addPair = (geoA, geoB)=> pairs.push({
-    geo: geoA,
+  const addPair = (geoA, geoB, tag)=> pairs.push({
+    geo: geoA, tag,
     a: Float32Array.from(geoA.attributes.position.array),
     b: Float32Array.from(geoB.attributes.position.array)
   });
@@ -201,22 +216,31 @@ export function buildClitoris(materials){
     }
     geo.computeVertexNormals();
   })(glansGeo);
+  /* The glans hangs off a pivot at its base, so it can be aimed along
+     the bore axis independently of the shaft's angle. */
+  const glansPivot = new THREE.Group();
+  glansPivot.position.set(...gd.pivot);
+  gErectile.add(glansPivot);
+
   const glans = new THREE.Mesh(glansGeo, matErectile);
   glans.scale.set(...gd.semi);
-  glans.position.set(...gd.centre);
-  gErectile.add(glans); tissue.push(glans); parts.glansShaft.push(glans);
+  glans.position.set(gd.centre[0], gd.centre[1], gd.centre[2] + 8.0);
+  const pivotA = new THREE.Vector3(...gd.pivot);
+  const pivotB = new THREE.Vector3(...gd.pivotErect);
+  glansPivot.add(glans); tissue.push(glans); parts.glansShaft.push(glans);
   scales.push({ obj: glans, a: glans.scale.clone(),
                 b: glans.scale.clone().multiply(V(...gd.swell)) });
 
   /* ---- body, bending at the genu ---- */
   {
     const d = DIMS.body;
-    const mk = st => tubeGeo(d.path, t => lerp(d.r[st][0], d.r[st][1], t),
+    const mk = st => tubeGeo(st ? d.pathErect : d.path,
+                             t => lerp(d.r[st][0], d.r[st][1], t),
                              72, 40, veins(st ? 0.30 : 0.22));
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matErectile);
     gErectile.add(mesh); tissue.push(mesh); parts.glansShaft.push(mesh);
-    addPair(g0, mk(1));
+    addPair(g0, mk(1), 'body');
   }
 
   /* ---- crura, mirrored ---- */
@@ -247,8 +271,13 @@ export function buildClitoris(materials){
   const colA = { e: matErectile.color.clone(), b: matBulb.color.clone() };
   const colB = { e: new THREE.Color(0xc05f78), b: new THREE.Color(0x7c4a82) };
 
+  let lastT = 0;
+  let standDeg = 0;          // declared here: applySwell reads it
   function applySwell(t){
+    lastT = t;
     const e = t*t*(3-2*t);
+    glansPivot.position.copy(pivotA).lerp(pivotB, e);   // stands proud
+    glans.rotation.x = -(standDeg || 0) * Math.PI / 180 * e;
     scales.forEach(s=> s.obj.scale.copy(s.a).lerp(s.b, e));
     pairs.forEach(s=>{
       const arr = s.geo.attributes.position.array;
@@ -260,6 +289,33 @@ export function buildClitoris(materials){
     matBulb.color.copy(colA.b).lerp(colB.b, e);
   }
   applySwell(0);
+
+  /* ---- extra stand, live ----
+     Rotates ONLY the erect state of the body and the glans about the genu,
+     which is anchored at the symphysis. The flaccid shape is untouched, so
+     the resting curve stays exactly as it was and the change appears as the
+     tissue engorges. Positive degrees stand it further up. */
+  const GENU = { y: 18, z: -26 };
+  const bodyPair = pairs.find(q => q.tag === 'body');
+  const bodyB0   = bodyPair ? Float32Array.from(bodyPair.b) : null;
+  const pivotB0  = pivotB.clone();
+
+  function setStand(deg){
+    standDeg = deg || 0;
+    const th = -standDeg * Math.PI / 180;      // negative lifts the free end
+    const c = Math.cos(th), sn = Math.sin(th);
+    if (bodyPair && bodyB0){
+      for (let i=0;i<bodyB0.length;i+=3){
+        const dy = bodyB0[i+1] - GENU.y, dz = bodyB0[i+2] - GENU.z;
+        bodyPair.b[i]   = bodyB0[i];
+        bodyPair.b[i+1] = GENU.y + dy*c - dz*sn;
+        bodyPair.b[i+2] = GENU.z + dy*sn + dz*c;
+      }
+    }
+    const dy = pivotB0.y - GENU.y, dz = pivotB0.z - GENU.z;
+    pivotB.set(pivotB0.x, GENU.y + dy*c - dz*sn, GENU.z + dy*sn + dz*c);
+    applySwell(lastT);                          // re-blend at the current level
+  }
 
   /* measurements, for display and sanity-checking against real ones */
   function metrics(){
@@ -276,6 +332,6 @@ export function buildClitoris(materials){
     };
   }
 
-  return { group, groups:{ erectile:gErectile, bulbs:gBulbs }, parts,
+  return { group, groups:{ erectile:gErectile, bulbs:gBulbs }, parts, glansPivot, setStand,
            tissue, applySwell, metrics, materials:{ erectile:matErectile, bulb:matBulb } };
 }
