@@ -37,8 +37,8 @@ export const VDIMS = {
        two separate sausages flanking a gap. The end stations now run
        in to the midline; a little overlap there is right, because
        what they do at the commissures is press together. */
-    path:[[3.5,28,-29],[17,12,-25],[26,-6,-23],[27,-25,-23],
-          [25,-45,-25],[16,-65,-30],[3,-84,-37]],
+    path:[[2.4,28,-29],[17,12,-25],[26,-6,-23],[27,-25,-23],
+          [25,-45,-25],[16,-65,-30],[2,-84,-37]],
     width:[8,17,6], thick:[6,11.5,4.5],   // [front, middle, back]
     swell:1.10
   },
@@ -93,8 +93,17 @@ export const VDIMS = {
        6.1 mm where a perfectly tangential fold would give 2.6, so
        about a fifth of the width still turns radial. Sized against
        that measurement rather than against the ideal. */
-    width:[4.5,6.0,4.0], thick:2.4,
-    ruffle:0.44,                 // pronounced frill on the free margin
+    /* NOTHING ABOUT A LABIUM IS UNIFORM ALONG ITS LENGTH.
+     *
+     * Thickness was one number and the frill one amplitude, so the
+     * fold was the same object from end to end - the clearest way to
+     * look manufactured even when every other detail is right. The
+     * fold now has body where it is drawn over the bore and thins
+     * toward the perineal end, and the frill comes and goes: long
+     * stretches nearly smooth, then a run of deep scallops. Evenly
+     * frilled is as wrong as not frilled at all. */
+    width:[4.5,6.0,4.0], thick:[1.9,2.65,1.6],
+    ruffle:0.44,                 // the BASE amplitude; it is modulated
     /* NO bodily swell. Swell here is a uniform scale about the complex
        ORIGIN, which lies 20.8 mm below the bore axis, so scaling by
        1.14 does not thicken the fold in place - it shoves it radially
@@ -253,15 +262,17 @@ function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
     /* Coarse lobes first, fine break-up second. At 11 and 27 the lobes
        were too small to read at all - the margin just looked slightly
        rough. A labium's frill is a few big scallops, not a texture. */
-    const w0 = (typeof width === 'function') ? width(t) : width;
-    const W = Math.max(thick*1.2,
-                       w0 * (1 + ruffle*(wob(6,1)*1.5 + wob(17,2)*0.5))
+    const w0 = (typeof width  === 'function') ? width(t)  : width;
+    const th = (typeof thick  === 'function') ? thick(t)  : thick;
+    const rf = (typeof ruffle === 'function') ? ruffle(t) : ruffle;
+    const W = Math.max(th*1.2,
+                       w0 * (1 + rf*(wob(6,1)*1.5 + wob(17,2)*0.5))
                           * (0.45 + 0.55*Math.sqrt(cap)));
     const c = Math.cos(b) * flip, sn = Math.sin(b);
 
     const half = x => {
       const u = clamp01((x/W + 1) / 2);
-      return thick * Math.pow(1 - u, 0.75) * Math.pow(1 - u*0.08, 0.5);
+      return th * Math.pow(1 - u, 0.75) * Math.pow(1 - u*0.08, 0.5);
     };
     const inside = r => {
       const x = r*c, y = r*sn;
@@ -506,15 +517,31 @@ export function buildVulva(){
       r *= 1 - 0.26*Math.pow(Math.max(0, med), 1.7);
       return r;
     };
+    /* THREE SCALES, NOT TWO.
+     *
+     * The relief ran +/-3.4 mm of very gentle lobing and then 0.26 mm
+     * creases, with nothing in between. At any distance the creases
+     * vanish and the lobing is too low-frequency to break the
+     * outline, so the pad reads smoother than it is. The gap in the
+     * middle is what was missing, and the creases themselves were
+     * too shallow to survive being looked at from across the room.
+     *
+     * Deeper AND coarser for the main creases, since a narrow groove
+     * holds its shadow at distance where a wide shallow one washes
+     * out; a second finer set keeps the close-up from going bald.
+     */
     const fat1 = vnoise(31+sd, 9, 5), fat2 = vnoise(57+sd, 19, 11);
-    const rug  = rugae(0.26, 34, 3+sd);
+    const fat3 = vnoise(83+sd, 14, 8);          // the missing middle
+    const rug  = rugae(0.62, 19, 3+sd);         // a few, set deep
+    const rug2 = rugae(0.16, 52, 23+sd);        // fine texture between
     const fol  = follicles(0.30, 34, 26, 71+sd);
     add(tubeFramed(path, 190, 96,
           /* The fat has to read in the SILHOUETTE, not just in the
              shading. At +/-1 mm on a pad 34 mm across it was invisible
              - the outline stayed a smooth tube. */
-          (t,a,dir)=> sec(t,a,dir) + fat1(t,a)*3.4 + fat2(t,a)*1.3
-                               + rug(t,a) + fol(t,a),
+          (t,a,dir)=> sec(t,a,dir) + fat1(t,a)*3.4 + fat3(t,a)*2.1
+                               + fat2(t,a)*1.3
+                               + rug(t,a) + rug2(t,a) + fol(t,a),
           BORE_AXIS_PT, BORE_AXIS_DIR),
         matSkin, gMajora, d.swell);
   });
@@ -524,10 +551,16 @@ export function buildVulva(){
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
     const cr  = creases(0.30, 21, 11+sd);
+    /* The frill waxes and wanes along the margin. Floored, not
+       centred, so there are genuinely quiet stretches rather than an
+       even wobble about the mean. */
+    const rfWave = vnoise(97+sd, 5, 2);
+    const rfAt = t => d.ruffle * (0.30 + 1.45*clamp01(rfWave(t, 0) + 0.5));
     /* Engorgement thickens a fold far more than it widens it. */
     const build = (kw, kt)=>{
-      const sec = foldSection(t => taper(d.width)(t)*kw, d.thick*kt,
-                              d.ruffle, 0, 9+sd, MINORA_FLIP);
+      const sec = foldSection(t => taper(d.width)(t)*kw,
+                              t => taper(d.thick)(t)*kt,
+                              rfAt, 0, 9+sd, MINORA_FLIP);
       return tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
                         BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
     };
@@ -540,6 +573,7 @@ export function buildVulva(){
     const cr  = creases(0.3, 13, 17);
     const build = (kw, kt)=>{
       const sec = foldSection(d.width*kw, d.thick*kt, d.ruffle, 0, 13, HOOD_FLIP);
+      /* the prepuce is short enough that one thickness is honest */
       return tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
                         BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
     };
