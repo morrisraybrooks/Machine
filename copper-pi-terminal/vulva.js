@@ -29,8 +29,11 @@ export const VDIMS = {
     /* OUTSIDE the mouth, which is at z -16. These used to run z -8 to
        +2, so the fatty outer folds sat up inside the glass. They are
        what the rim presses AGAINST; only the minora are drawn in. */
-    path:[[13,24,-23],[21,11,-17],[26,-6,-14],[27,-25,-15],
-          [25,-45,-19],[19,-63,-25],[11,-79,-33]],
+    /* The buried part was the pad's inner-upper face at |x| 19-23,
+       z -18..-2, pressing into the rim. Moved back about 8 mm so the
+       rim sits BETWEEN the pads instead of inside them. */
+    path:[[13,24,-28],[21,11,-24],[26,-6,-23],[27,-25,-23],
+          [25,-45,-25],[19,-63,-29],[11,-79,-35]],
     width:[8,17,6], thick:[6,11.5,4.5],   // [front, middle, back]
     swell:1.10
   },
@@ -57,10 +60,24 @@ export const VDIMS = {
    * stretched across the bore, tapering to the perineal end.
    */
   minora: {
-    path:[[1.0,29.5,20],[3.9,28.6,10],[7.5,25.7,0],[9.2,20.8,-8],
-          [10.0,15.2,-15],[11.5,2.0,-19],[11.0,-18.0,-20],
-          [8.5,-36.0,-20],[5.0,-52.0,-21]],
-    width:[6.5,8.5,5.0], thick:2.6,
+    /* Two burial zones, measured, not guessed:
+       A - the descending part sat at z -25..-19, inside the shell's
+           back rim at z -25.2. It is buried in the skirt. It belongs
+           BEHIND the rim, where the cup presses on the body.
+       B - the wrapped part reached radius 13.3 from the bore axis
+           against a bore radius of 13, so the margin grazed through
+           the cylinder. The wrapped path is pulled from radius 9 to 7,
+           leaving the margin room inside the wall. */
+    path:[[0.8,27.8,20],[3.1,27.1,10],[5.9,24.6,0],[7.0,20.8,-8],
+          [8.4,15.2,-18],[9.8,2.0,-28],[9.4,-18.0,-30],
+          [7.3,-36.0,-30],[4.3,-52.0,-31]],
+    /* The residue was all zone B: radius reaching 14.0 against a bore
+       of 13, because at radius 7 a half-width of 7 puts the margin at
+       14. The fold plane is not truly tangent to the wall there, so
+       its width pushes radially. Narrowed until 7 + half-width clears
+       the wall. This costs frill width inside the cup - the honest
+       trade for not being buried in it. */
+    width:[4.0,5.5,4.5], thick:2.6,
     ruffle:0.44,                 // pronounced frill on the free margin
     swell:1.14
   },
