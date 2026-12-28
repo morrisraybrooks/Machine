@@ -140,22 +140,53 @@ function vessels(radiusAt, length, amp, cell, seed = 29){
   /* A cord must be THIN next to its cell, or the raised strips meet and
      the surface reads as cracked mud rather than vessels on tissue. */
   const w = cell * 0.085;                // half-width of a cord, in mm
+
+  /* Returns the cord at a point: how far it lifts the surface, how
+     strongly it is a cord at all (1 on the crest, 0 at the rim), and
+     whether it is an artery or a vein.
+     The class belongs to the CORD, not to the point - it is drawn from
+     the pair of cells the cord divides, so a vessel keeps one identity
+     from end to end instead of changing colour along its length. */
+  const NONE = { d: 0, w: 0, artery: false };
   return (t, a) => {
     const rr = Math.max(0.5, radiusAt(t));
-    let f1 = Infinity, f2 = Infinity;
+    let f1 = Infinity, f2 = Infinity, i1 = -1, i2 = -1;
     for (let k = 0; k < seeds.length; k++){
       const d = surfDist2(t, a, rr, seeds[k], length);
-      if (d < f1){ f2 = f1; f1 = d; } else if (d < f2){ f2 = d; }
+      if (d < f1){ f2 = f1; i2 = i1; f1 = d; i1 = k; }
+      else if (d < f2){ f2 = d; i2 = k; }
     }
     const edge = Math.sqrt(f2) - Math.sqrt(f1);      // 0 on a cell boundary
-    if (edge >= w) return 0;
-    const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.35;
+    if (edge >= w) return NONE;
     /* Semicircular section, so the cord reads as a round vessel LYING
        on the tissue. A smoothstep ridge has a flat top and a hard rim,
        which catches the light as a crease - the cracked look again. */
     const u = edge / w;
-    return amp * fade * Math.sqrt(Math.max(0, 1 - u*u));
+    const k = Math.sqrt(Math.max(0, 1 - u*u));
+    const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.35;
+    const lo = Math.min(i1, i2), hi = Math.max(i1, i2);
+    return { d: amp * fade * k, w: k, artery: hash2(lo, hi, seed + 7) < 0.45 };
   };
+}
+
+/* Tint for a vertex, as a MULTIPLIER on the material colour. White
+   leaves the tissue as it is; the cords darken toward red or blue in
+   proportion to how much of a cord the point is. Multiplying rather
+   than replacing is what keeps the engorgement colour shift working -
+   the material still reddens underneath, and the vessels ride on it. */
+/* A multiplier may go ABOVE 1. It has to: the tissue underneath is
+   pink, and no multiplier at or below 1 can make a pink base read blue
+   - it only ever makes it a muted grey-purple. Lifting the blue channel
+   past 1 is what gives the veins their colour. */
+const ARTERY = [1.38, 0.26, 0.26];
+const VEIN   = [0.36, 0.46, 1.60];
+function cordTint(v, out){
+  const tint = v.artery ? ARTERY : VEIN;
+  const k = v.w * v.w;                   // keep the rim clean, colour the crest
+  out[0] = 1 + (tint[0] - 1) * k;
+  out[1] = 1 + (tint[1] - 1) * k;
+  out[2] = 1 + (tint[2] - 1) * k;
+  return out;
 }
 
 /* Mulberry lobulation, as on the vestibular bulbs.
@@ -216,11 +247,13 @@ function mulberry(radiusAt, length, hMax, lobeR, seed = 11){
 }
 
 /* tube with an arbitrary radius profile along its length */
-function tubeGeo(points, radiusAt, seg=72, radial=22, detail=null){
+function tubeGeo(points, radiusAt, seg=72, radial=22, detail=null, colorAt=null){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
   const geo = new THREE.TubeGeometry(curve, seg, 1, radial, false);
   const pos = geo.attributes.position, nrm = geo.attributes.normal;
   const v = new THREE.Vector3(), n = new THREE.Vector3();
+  const col = colorAt ? new Float32Array(pos.count*3) : null;
+  const rgb = [1,1,1];
   for (let i=0;i<pos.count;i++){
     const t = Math.floor(i/(radial+1)) / seg;
     const a = (i % (radial+1)) / radial * Math.PI * 2;
@@ -229,7 +262,10 @@ function tubeGeo(points, radiusAt, seg=72, radial=22, detail=null){
     if (detail) r += detail(t, a);
     v.addScaledVector(n, r - 1);
     pos.setXYZ(i, v.x, v.y, v.z);
+    if (col){ colorAt(t, a, rgb);
+      col[i*3] = rgb[0]; col[i*3+1] = rgb[1]; col[i*3+2] = rgb[2]; }
   }
+  if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
   return geo;
 }
@@ -286,12 +322,12 @@ export function buildClitoris(materials){
 
   const grain = grainTexture();
   const matErectile = materials?.erectile ?? new THREE.MeshPhysicalMaterial({
-    color:0xd98a9c, roughness:0.38, metalness:0,
+    color:0xd98a9c, roughness:0.38, metalness:0, vertexColors:true,
     sheen:1.0, sheenColor:0xffb3c2, sheenRoughness:0.45,
     clearcoat:0.55, clearcoatRoughness:0.38,
     bumpMap:grain, bumpScale:0.035 });
   const matBulb = materials?.bulb ?? new THREE.MeshPhysicalMaterial({
-    color:0x9c6a9e, roughness:0.3, metalness:0,
+    color:0x9c6a9e, roughness:0.3, metalness:0, vertexColors:true,
     sheen:1.0, sheenColor:0xd79ad2, sheenRoughness:0.35,
     clearcoat:0.72, clearcoatRoughness:0.26,
     bumpMap:grain, bumpScale:0.05 });
@@ -320,14 +356,19 @@ export function buildClitoris(materials){
     const lob  = mulberry(prof, Math.PI, 0.030, 0.22, 41);
     const vas  = vessels(prof, Math.PI, 0.016, 0.34, 43);
     const p = geo.attributes.position, v = new THREE.Vector3();
+    /* Neutral, for the same reason as the bulbs. The glans carries no
+       visible vessels in the reference - it is the one smooth, evenly
+       coloured part of the whole complex. */
+    const col = new Float32Array(p.count*3).fill(1);
     for (let i=0;i<p.count;i++){
       v.fromBufferAttribute(p,i);
       const n = v.clone().normalize();
       const t = Math.acos(Math.min(1, Math.max(-1, n.y))) / Math.PI;
       const a = Math.atan2(n.z, n.x);
-      v.addScaledVector(n, lob(t, a) + vas(t, a));
+      v.addScaledVector(n, lob(t, a) + vas(t, a).d);
       p.setXYZ(i,v.x,v.y,v.z);
     }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.computeVertexNormals();
   })(glansGeo);
   /* The glans hangs off a pivot at its base, so it can be aimed along
@@ -365,9 +406,11 @@ export function buildClitoris(materials){
       const len  = (() => { let L = 0; for (let i = 1; i < pts.length; i++)
         L += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1],
                         pts[i][2]-pts[i-1][2]); return L; })();
-      const lob  = mulberry(prof, len, st ? 0.55 : 0.42, st ? 3.2 : 2.8, 23);
-      const vas  = vessels(prof, len, st ? 0.34 : 0.26, st ? 4.8 : 4.2, 37);
-      return tubeGeo(pts, prof, 130, 56, (t, a) => lob(t, a) + vas(t, a));
+      const lob  = mulberry(prof, len, st ? 0.55 : 0.42, 3.2, 23);
+      const vas  = vessels(prof, len, st ? 0.34 : 0.26, 4.8, 37);
+      return tubeGeo(pts, prof, 130, 56,
+        (t, a) => lob(t, a) + vas(t, a).d,
+        (t, a, out) => cordTint(vas(t, a), out));
     };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matErectile);
@@ -391,9 +434,18 @@ export function buildClitoris(materials){
       /* Lobes must be SMALLER than the crus is thick (r runs 7.5 down to
          3.4 mm). At 6.5 mm they wrapped most of the way round it, so
          each one flattened a whole facet and the limb went faceted. */
-      const lob  = mulberry(prof, len, st ? 0.70 : 0.55, st ? 4.2 : 3.8, 17);
-      const vas  = vessels(prof, len, st ? 0.46 : 0.34, st ? 6.4 : 5.8, 29);
-      return tubeGeo(path, prof, 190, 64, (t, a) => lob(t, a) + vas(t, a));
+      /* Cell and lobe size are the SAME in both states; only the height
+         changes. They used to shrink with the flaccid radius, which
+         moved every cord: the two states then carried different webs,
+         and since only positions are morphed, the colour - baked once -
+         would have sat off its own relief at anything but rest. It is
+         truer anyway. Engorgement fills the vessels that are there; it
+         does not lay down new ones. */
+      const lob  = mulberry(prof, len, st ? 0.70 : 0.55, 4.2, 17);
+      const vas  = vessels(prof, len, st ? 0.46 : 0.34, 6.4, 29);
+      return tubeGeo(path, prof, 190, 64,
+        (t, a) => lob(t, a) + vas(t, a).d,
+        (t, a, out) => cordTint(vas(t, a), out));
     };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matErectile);
@@ -413,8 +465,12 @@ export function buildClitoris(materials){
       L += Math.hypot(d.path[i][0]-d.path[i-1][0], d.path[i][1]-d.path[i-1][1],
                       d.path[i][2]-d.path[i-1][2]); return L; })();
     const mk = st => { const prof = teardrop(d.rmax[st], d.prof[st]);
+      /* Neutral white. The bulbs carry no vessels, but the material is
+         shared, and a mesh with vertex colours switched on and no colour
+         attribute renders black. */
       return tubeGeo(path, prof, 170, 76,
-                     mulberry(prof, len, st ? 3.4 : 2.8, st ? 3.2 : 2.7, 11)); };
+                     mulberry(prof, len, st ? 3.4 : 2.8, st ? 3.2 : 2.7, 11),
+                     (t, a, out) => { out[0] = out[1] = out[2] = 1; return out; }); };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matBulb);
     gBulbs.add(mesh); tissue.push(mesh); parts.bulbs.push(mesh);
