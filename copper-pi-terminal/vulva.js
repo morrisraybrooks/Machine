@@ -33,10 +33,14 @@ export const VDIMS = {
   /* Thin inner folds - no fat, so they are a FLANGE on a slim core, not
      a tube. A ruffled edge along their length is what makes them read
      as labia minora rather than as piping. */
+  /* The path now runs forward to meet the prepuce's root rather than
+     stopping short of it: anteriorly each labium minus splits, one leaf
+     passing over the glans as the hood. They were three separate pieces
+     that happened to be near each other. */
   minora: {
-    path:[[6,13,3],[11,3,7],[13,-12,7],[12,-28,4],[9,-45,-2],[5,-57,-11]],
-    width:10.5, thick:2.2,       // a sheet: wide across, thin through
-    ruffle:0.30,                 // depth of the frill on the free margin
+    path:[[2,20,5],[5,15,5],[10,4,8],[13,-12,7],[12,-28,4],[9,-45,-2],[5,-57,-11]],
+    width:13.0, thick:2.6,       // a sheet: wide across, thin through
+    ruffle:0.44,                 // depth of the frill on the free margin
     swell:1.14
   },
   /* The prepuce. The minora split anteriorly: one leaf passes OVER the
@@ -71,30 +75,57 @@ function creases(amp, along = 17, seed = 5){
 
 /* THE SECTION OF A FLAT FOLD.
  *
- * A labium minus has no fat in it: it is a sheet. The first attempt
- * added a bump to one side of a round tube, which only ever makes a
- * teardrop - the minora came out as two dark sausages.
+ * A labium minus has no fat in it: it is a sheet. A bump on one side of
+ * a round tube only ever makes a teardrop, which is why the first
+ * attempt came out as two dark sausages.
  *
- * A fold needs a LENS section: wide across the fold, thin through it.
- * So this returns the whole radius, as an ellipse in the tube's own
- * frame, rather than something added to a circle. `phase` turns the
- * long axis, because the tube's frame decides where a = 0 points and
- * that is measured, not reasoned about.
+ * A lens section fixed that but went too far the other way: a lens is
+ * symmetric, so the fold was an even ribbon with no root. A labium is a
+ * WEDGE. It has body where it is attached and thins out to the free
+ * margin, and that is the difference between a fold of tissue and a
+ * strip of rubber.
  *
- * The width wanders along the length, and that wander is the frill:
- * it is the free margin of the fold that ruffles, which is why the
- * variation belongs to the width and not to the thickness.
+ * So the outline is defined as a wedge and the radius is SOLVED for,
+ * rather than written down: given the direction, bisect for the
+ * furthest point still inside. A closed form would need the outline to
+ * be an ellipse, which is the shape being avoided.
+ *
+ *   u = 0  the attached root, full thickness
+ *   u = 1  the free margin, thin and frilled
  */
-function foldSection(width, thick, ruffle, phase, seed = 9){
+function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
   return (t, a) => {
     const b = a + phase * Math.PI/2;
-    const i = Math.floor(t*23), f = t*23 - i;
-    const sm = f*f*(3-2*f);
-    const n = lerp(hash2(i, 1, seed), hash2(i+1, 1, seed), sm);
+    /* Two scales of wander on the width. One alone gives an even
+       scallop that reads as a machined edge; the coarse wave gives the
+       lobes, the fine one breaks them up. */
+    const wob = (n, k) => {
+      const i = Math.floor(t*n), f = t*n - i, sm = f*f*(3-2*f);
+      return lerp(hash2(i, k, seed), hash2(i+1, k, seed), sm) - 0.5;
+    };
     const ends = Math.sin(Math.PI * clamp01(t)) ** 0.55;
-    const W = Math.max(thick, width * (1 + ruffle*(n-0.5)*2) * ends);
-    const c = Math.cos(b), sn = Math.sin(b);
-    return (W*thick) / Math.sqrt((thick*c)*(thick*c) + (W*sn)*(W*sn));
+    /* Coarse lobes first, fine break-up second. At 11 and 27 the lobes
+       were too small to read at all - the margin just looked slightly
+       rough. A labium's frill is a few big scallops, not a texture. */
+    const W = Math.max(thick*1.2,
+                       width * (1 + ruffle*(wob(6,1)*1.5 + wob(17,2)*0.5)) * ends);
+    const c = Math.cos(b) * flip, sn = Math.sin(b);
+
+    const half = x => {
+      const u = clamp01((x/W + 1) / 2);
+      return thick * Math.pow(1 - u, 0.75) * Math.pow(1 - u*0.08, 0.5);
+    };
+    const inside = r => {
+      const x = r*c, y = r*sn;
+      return Math.abs(x) <= W && Math.abs(y) <= half(x);
+    };
+    let lo = 0, hi = W * 1.02;
+    if (inside(hi)) return hi;
+    for (let i = 0; i < 18; i++){
+      const mid = (lo + hi) / 2;
+      if (inside(mid)) lo = mid; else hi = mid;
+    }
+    return lo;
   };
 }
 
@@ -121,6 +152,11 @@ const taper = ([a,b,c]) => t => t < 0.5 ? lerp(a,b,t*2) : lerp(b,c,(t-0.5)*2);
 
 /* Which way the flanges face. Set by measuring, not by reasoning about
    the tube's frame. */
+/* Which end of the wedge is the attached root: +1 or -1, set by
+   looking, like the phases. */
+export const MINORA_FLIP = 1;
+export const HOOD_FLIP   = 1;
+
 export const MAJORA_PHASE = 0;
 export const MINORA_PHASE = 0;
 export const HOOD_PHASE   = 0;
@@ -176,18 +212,18 @@ export function buildVulva(){
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const sec = foldSection(d.width, d.thick, d.ruffle, MINORA_PHASE, 9+sd);
-    const cr  = creases(0.35, 21, 11+sd);
-    add(tube(path, ()=>0, 160, 56, (t,a)=> sec(t,a) + cr(t,a)),
+    const sec = foldSection(d.width, d.thick, d.ruffle, MINORA_PHASE, 9+sd, MINORA_FLIP);
+    const cr  = creases(0.30, 21, 11+sd);
+    add(tube(path, ()=>0, 180, 64, (t,a)=> sec(t,a) + cr(t,a)),
         matMucosa, gMinora, d.swell);
   });
 
   /* ---- prepuce ---- */
   {
     const d = VDIMS.hood;
-    const sec = foldSection(d.width, d.thick, d.ruffle, HOOD_PHASE, 13);
+    const sec = foldSection(d.width, d.thick, d.ruffle, HOOD_PHASE, 13, HOOD_FLIP);
     const cr  = creases(0.3, 13, 17);
-    add(tube(d.path, ()=>0, 110, 52, (t,a)=> sec(t,a) + cr(t,a)),
+    add(tube(d.path, ()=>0, 120, 56, (t,a)=> sec(t,a) + cr(t,a)),
         matMucosa, gMinora, d.swell);
   }
 

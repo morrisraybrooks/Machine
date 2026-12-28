@@ -58,7 +58,8 @@
   <label><input type="checkbox" id="t-erect" checked><span class="sw" style="background:#d98a9c"></span>Erectile tissue</label>
   <label><input type="checkbox" id="t-bulbs" checked><span class="sw" style="background:#9c6a9e"></span>Vestibular bulbs</label>
   <label><input type="checkbox" id="t-bone" checked><span class="sw" style="background:#e4d8bb"></span>Pubic arch</label>
-  <label><input type="checkbox" id="t-skin"><span class="sw" style="background:#e8bda6"></span>Labia &amp; hood</label>
+  <label><input type="checkbox" id="t-skin"><span class="sw" style="background:#e8bda6"></span>Labia majora</label>
+  <label><input type="checkbox" id="t-minora"><span class="sw" style="background:#a8606a"></span>Labia minora &amp; hood</label>
   <label><input type="checkbox" id="t-half">Cut away half</label>
 </div>
 
@@ -669,7 +670,8 @@ const bind = (id, get)=>{
 bind('t-erect', ()=>C.groups.erectile);
 bind('t-bulbs', ()=>C.groups.bulbs);
 bind('t-bone',  ()=>A.groups.bone);
-bind('t-skin',  ()=>Vu.group);
+bind('t-skin',   ()=>Vu.groups.majora);
+bind('t-minora', ()=>Vu.groups.minora);
 A.groups.muscle.visible = false;
 A.groups.vessels.visible = false;
 A.groups.tracts.visible = true;
