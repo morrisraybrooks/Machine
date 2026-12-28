@@ -32,8 +32,13 @@ export const VDIMS = {
     /* The buried part was the pad's inner-upper face at |x| 19-23,
        z -18..-2, pressing into the rim. Moved back about 8 mm so the
        rim sits BETWEEN the pads instead of inside them. */
-    path:[[13,24,-28],[21,11,-24],[26,-6,-23],[27,-25,-23],
-          [25,-45,-25],[19,-63,-29],[11,-79,-35]],
+    /* The two pads MEET, in front at the anterior commissure and
+       behind at the posterior one. They were ending 19.7 mm apart,
+       two separate sausages flanking a gap. The end stations now run
+       in to the midline; a little overlap there is right, because
+       what they do at the commissures is press together. */
+    path:[[3.5,28,-29],[17,12,-25],[26,-6,-23],[27,-25,-23],
+          [25,-45,-25],[16,-65,-30],[3,-84,-37]],
     width:[8,17,6], thick:[6,11.5,4.5],   // [front, middle, back]
     swell:1.10
   },
@@ -73,9 +78,14 @@ export const VDIMS = {
        the fold left through the rim material instead of through the
        opening. The two stations either side of the mouth now hold the
        radius under 9 until the path is clear of it. */
-    path:[[0.8,27.8,20],[3.1,27.1,10],[5.9,24.6,0],[7.0,20.8,-8],
-          [7.3,17.5,-15],[8.0,14.0,-19],[9.8,2.0,-28],
-          [9.4,-18.0,-30],[7.3,-36.0,-30],[4.3,-52.0,-31]],
+    /* Anterior tip lifted to the prepuce's radius so the two are
+       continuous rather than 4.4 mm apart - the prepuce IS the upper
+       leaf of these folds, not a separate cap. Lower stations carried
+       out toward the majora's medial face, which they were standing
+       5.4 mm clear of instead of attaching to. */
+    path:[[0.8,28.2,20],[3.1,27.8,10],[5.9,25.0,0],[7.0,20.8,-8],
+          [7.3,17.5,-15],[8.6,14.0,-19],[12.3,2.0,-28],
+          [12.4,-18.0,-30],[10.2,-36.0,-30],[5.6,-52.0,-31]],
     /* Width is tangential now, so it costs no radial room and the
        frill can come back. Radially the fold spans only its thickness:
        path radius 7 +/- 1.3, well inside the 9.0 inner wall. */
@@ -100,7 +110,17 @@ export const VDIMS = {
      matters for this cup - the glans is drawn 18 mm into the bore, and
      the hood has to go somewhere. */
   hood: {
-    path:[[0,19,4],[0,13,9],[0,6,11],[0,0,9],[0,-5,5]],
+    /* OVER the glans, which measures x +/-7.4, y 13.1 to 28.4,
+       z -0.3 to 19.1 on the bore axis. The old path ran y 19 down to
+       -5 - BELOW the glans - so the prepuce was never covering
+       anything. It now runs along the superior side at radius about
+       8.3, from the glans tip back toward the body, starting where
+       the two minora converge. */
+    /* Radius about 7.1, not 8.1. At the larger one the SWOLLEN fold
+       reached 11.3 and the bore's inner wall out there is 10.2 to
+       11.2. Sitting lower means it rests on the glans, whose top is
+       at radius 7.65 - which is where a prepuce belongs. */
+    path:[[0,26.8,20.5],[0,27.9,14],[0,28.0,7],[0,27.4,1],[0,25.6,-5]],
     width:9.0, thick:2.8,
     ruffle:0.14,
     swell:1.0
@@ -274,12 +294,12 @@ function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
  * sin(a) along R. Width is therefore tangential and thickness radial,
  * by construction rather than by a constant that happens to fit.
  */
-function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
+function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
   const pos = [], idx = [];
   const P = new THREE.Vector3(), Tn = new THREE.Vector3();
   const R = new THREE.Vector3(), W = new THREE.Vector3(), tmp = new THREE.Vector3();
-  const dir = new THREE.Vector3();
+  const dir = new THREE.Vector3(), U = new THREE.Vector3(), cr2 = new THREE.Vector3();
   for (let s = 0; s <= seg; s++){
     const t = s / seg;
     curve.getPointAt(t, P);
@@ -287,6 +307,10 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
     tmp.copy(P).sub(axisPt);
     tmp.addScaledVector(axisDir, -tmp.dot(axisDir));   // drop the along-axis part
     if (tmp.lengthSq() < 1e-8) tmp.set(1, 0, 0);
+    const r0 = tmp.length();
+    U.copy(tmp).divideScalar(r0 || 1);                 // pure radial unit
+    const along = P.clone().sub(axisPt).dot(axisDir);
+    const wrap = wrapAt ? clamp01(wrapAt(P)) : 0;
     R.copy(tmp).normalize();
     R.addScaledVector(Tn, -R.dot(Tn));                 // and the along-tangent part
     if (R.lengthSq() < 1e-8) R.set(0, 0, 1);
@@ -302,7 +326,37 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
       dir.set(W.x*ca + R.x*sa, W.y*ca + R.y*sa, W.z*ca + R.z*sa);
       const r = sectionFn(t, a, dir);
       const x = ca * r, y = sa * r;
-      pos.push(P.x + W.x*x + R.x*y, P.y + W.y*x + R.y*y, P.z + W.z*x + R.z*y);
+      if (wrap > 1e-3 && r0 > 1e-3){
+        /* WRAP THE SECTION AROUND THE BORE.
+         *
+         * Offsetting along W in a straight line makes a wide fold a
+         * flat PLATE. Its centre can sit at radius 8 while its corners
+         * reach 14 and bury themselves in the wall - which is exactly
+         * what the prepuce was doing. Tissue held against a curved
+         * wall follows the curve, so the width is swung around the
+         * axis as an arc instead: x is read as arc length, not as a
+         * straight offset, and every point on the section keeps the
+         * radius the section gave it.
+         *
+         * Blended, because this is only true where the fold is inside
+         * the bore. Out past the mouth there is no wall to follow.
+         */
+        const phi = (x / r0) * wrap;
+        const cf = Math.cos(phi), sf = Math.sin(phi);
+        /* Rodrigues about axisDir, for u perpendicular to it. */
+        cr2.crossVectors(axisDir, U);
+        const rad = r0 + y;
+        const fx = (U.x*cf + cr2.x*sf) * rad;
+        const fy = (U.y*cf + cr2.y*sf) * rad;
+        const fz = (U.z*cf + cr2.z*sf) * rad;
+        const flatX = P.x + W.x*x + R.x*y, flatY = P.y + W.y*x + R.y*y, flatZ = P.z + W.z*x + R.z*y;
+        const wx = axisPt.x + axisDir.x*along + fx;
+        const wy = axisPt.y + axisDir.y*along + fy;
+        const wz = axisPt.z + axisDir.z*along + fz;
+        pos.push(lerp(flatX, wx, wrap), lerp(flatY, wy, wrap), lerp(flatZ, wz, wrap));
+      } else {
+        pos.push(P.x + W.x*x + R.x*y, P.y + W.y*x + R.y*y, P.z + W.z*x + R.z*y);
+      }
     }
   }
   for (let s = 0; s < seg; s++) for (let j = 0; j < radial; j++){
@@ -321,6 +375,9 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
    2.3 mm wall, and 13 is its OUTSIDE. */
 const BORE_AXIS_PT  = new THREE.Vector3(0, 20.8, 0);
 const BORE_AXIS_DIR = new THREE.Vector3(0, 0, 1);
+/* There is only a wall to follow inside the cup. The mouth is at
+   z = -16; this is full by z = -6 and gone by the mouth. */
+const IN_BORE = P => (P.z + 16) / 10;
 
 function tube(points, radiusAt, seg, radial, detail){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
@@ -472,7 +529,7 @@ export function buildVulva(){
       const sec = foldSection(t => taper(d.width)(t)*kw, d.thick*kt,
                               d.ruffle, 0, 9+sd, MINORA_FLIP);
       return tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
-                        BORE_AXIS_PT, BORE_AXIS_DIR);
+                        BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
     };
     addMorph(build(1, 1), build(1.10, 1.38), matMucosa, gMinora);
   });
@@ -484,9 +541,9 @@ export function buildVulva(){
     const build = (kw, kt)=>{
       const sec = foldSection(d.width*kw, d.thick*kt, d.ruffle, 0, 13, HOOD_FLIP);
       return tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
-                        BORE_AXIS_PT, BORE_AXIS_DIR);
+                        BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
     };
-    addMorph(build(1, 1), build(1.08, 1.30), matMucosa, gMinora);
+    addMorph(build(1, 1), build(1.08, 1.18), matMucosa, gMinora);
   }
 
   const colA = { s: matSkin.color.clone(), m: matMucosa.color.clone() };
