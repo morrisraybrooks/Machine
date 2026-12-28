@@ -228,12 +228,20 @@ export function buildClitoris(materials){
   glansPivot.position.set(...gd.pivot);
   gErectile.add(glansPivot);
 
+  /* A tilt stage BETWEEN the pivot and the glans. The pivot's own
+     rotation is reserved by the viewer (fit.html zeroes it to keep the
+     complex square to the bore), so the glans needs its own stage to
+     turn about the pivot - rotating the mesh alone would spin it in
+     place and leave its centre behind. */
+  const glansTilt = new THREE.Group();
+  glansPivot.add(glansTilt);
+
   const glans = new THREE.Mesh(glansGeo, matErectile);
   glans.scale.set(...gd.semi);
   glans.position.set(gd.centre[0], gd.centre[1], gd.centre[2] + 8.0);
   const pivotA = new THREE.Vector3(...gd.pivot);
   const pivotB = new THREE.Vector3(...gd.pivotErect);
-  glansPivot.add(glans); tissue.push(glans); parts.glansShaft.push(glans);
+  glansTilt.add(glans); tissue.push(glans); parts.glansShaft.push(glans);
   scales.push({ obj: glans, a: glans.scale.clone(),
                 b: glans.scale.clone().multiply(V(...gd.swell)) });
 
@@ -284,9 +292,16 @@ export function buildClitoris(materials){
     lastT = t;
     const e = t*t*(3-2*t);
     glansPivot.position.copy(pivotA).lerp(pivotB, e);   // stands proud
-    /* Each state carries its own tilt; the glans blends between them
-       exactly as the tissue does, so neither jumps at the ends. */
-    glans.rotation.x = -((restDeg || 0)*(1-e) + (standDeg || 0)*e) * Math.PI / 180;
+    /* The shaft and the pivot are already swung about the genu by
+       setStand/setRestStand. The glans has to make the SAME turn about
+       the pivot, or it is carried along without being aimed and the
+       join tears open - which is what the old `glans.rotation.x` did:
+       it spun the ellipsoid about its own centre and left that centre
+       sitting off the end of the shaft. Same angle, same sense as
+       rotBuf, applied at the pivot. */
+    glans.rotation.x = 0;
+    glansTilt.rotation.x =
+      -((restDeg || 0)*(1-e) + (standDeg || 0)*e) * Math.PI / 180;
     scales.forEach(s=> s.obj.scale.copy(s.a).lerp(s.b, e));
     pairs.forEach(s=>{
       const arr = s.geo.attributes.position.array;
