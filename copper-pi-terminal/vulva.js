@@ -68,18 +68,32 @@ export const VDIMS = {
            against a bore radius of 13, so the margin grazed through
            the cylinder. The wrapped path is pulled from radius 9 to 7,
            leaving the margin room inside the wall. */
+    /* The flare has to happen OUTSIDE the mouth. With the old spacing
+       the curve was already at radius 15.7 while still at z > -16, so
+       the fold left through the rim material instead of through the
+       opening. The two stations either side of the mouth now hold the
+       radius under 9 until the path is clear of it. */
     path:[[0.8,27.8,20],[3.1,27.1,10],[5.9,24.6,0],[7.0,20.8,-8],
-          [8.4,15.2,-18],[9.8,2.0,-28],[9.4,-18.0,-30],
-          [7.3,-36.0,-30],[4.3,-52.0,-31]],
-    /* The residue was all zone B: radius reaching 14.0 against a bore
-       of 13, because at radius 7 a half-width of 7 puts the margin at
-       14. The fold plane is not truly tangent to the wall there, so
-       its width pushes radially. Narrowed until 7 + half-width clears
-       the wall. This costs frill width inside the cup - the honest
-       trade for not being buried in it. */
-    width:[4.0,5.5,4.5], thick:2.6,
+          [7.3,17.5,-15],[8.0,14.0,-19],[9.8,2.0,-28],
+          [9.4,-18.0,-30],[7.3,-36.0,-30],[4.3,-52.0,-31]],
+    /* Width is tangential now, so it costs no radial room and the
+       frill can come back. Radially the fold spans only its thickness:
+       path radius 7 +/- 1.3, well inside the 9.0 inner wall. */
+    /* Measured leak: with half-width 5.0 the fold's radial span was
+       6.1 mm where a perfectly tangential fold would give 2.6, so
+       about a fifth of the width still turns radial. Sized against
+       that measurement rather than against the ideal. */
+    width:[4.5,6.0,4.0], thick:2.4,
     ruffle:0.44,                 // pronounced frill on the free margin
-    swell:1.14
+    /* NO bodily swell. Swell here is a uniform scale about the complex
+       ORIGIN, which lies 20.8 mm below the bore axis, so scaling by
+       1.14 does not thicken the fold in place - it shoves it radially
+       outward. A station designed at radius 7.0 rendered at 10.9, and
+       z 20 rendered at 23. That displacement, not the section and not
+       the frame, is what kept burying the margin in the wall, and it
+       is why edit after edit barely moved the number.
+       The cost is real: the minora no longer visibly engorge. */
+    swell:1.0
   },
   /* The prepuce. The minora split anteriorly: one leaf passes OVER the
      glans as the hood, the other under it as the frenulum. The hood
@@ -89,7 +103,7 @@ export const VDIMS = {
     path:[[0,19,4],[0,13,9],[0,6,11],[0,0,9],[0,-5,5]],
     width:9.0, thick:2.8,
     ruffle:0.14,
-    swell:1.08
+    swell:1.0
   }
 };
 
@@ -173,6 +187,64 @@ function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
   };
 }
 
+/* A TUBE FRAMED ON THE BORE, not on the curve.
+ *
+ * THREE.TubeGeometry frames its sections with Frenet frames, which
+ * twist with the curve's torsion. For a round tube that is invisible.
+ * For a flat fold it is fatal: the width ends up pointing in whatever
+ * direction the torsion left it, so a sheet meant to lie against the
+ * bore wall instead stands out radially and buries its margin in the
+ * plastic. MINORA_PHASE was a single global fudge for that, and one
+ * constant cannot correct a twist that varies along the path.
+ *
+ * Here the frame is built from the bore instead. At every station:
+ *   R = the radial direction, away from the bore axis
+ *   W = tangent x R, so W runs AROUND the bore
+ * and the section is written directly in those terms - cos(a) along W,
+ * sin(a) along R. Width is therefore tangential and thickness radial,
+ * by construction rather than by a constant that happens to fit.
+ */
+function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
+  const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
+  const pos = [], idx = [];
+  const P = new THREE.Vector3(), Tn = new THREE.Vector3();
+  const R = new THREE.Vector3(), W = new THREE.Vector3(), tmp = new THREE.Vector3();
+  for (let s = 0; s <= seg; s++){
+    const t = s / seg;
+    curve.getPointAt(t, P);
+    curve.getTangentAt(t, Tn).normalize();
+    tmp.copy(P).sub(axisPt);
+    tmp.addScaledVector(axisDir, -tmp.dot(axisDir));   // drop the along-axis part
+    if (tmp.lengthSq() < 1e-8) tmp.set(1, 0, 0);
+    R.copy(tmp).normalize();
+    R.addScaledVector(Tn, -R.dot(Tn));                 // and the along-tangent part
+    if (R.lengthSq() < 1e-8) R.set(0, 0, 1);
+    R.normalize();
+    W.crossVectors(Tn, R).normalize();
+    for (let j = 0; j <= radial; j++){
+      const a = j / radial * Math.PI * 2;
+      const r = sectionFn(t, a);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      pos.push(P.x + W.x*x + R.x*y, P.y + W.y*x + R.y*y, P.z + W.z*x + R.z*y);
+    }
+  }
+  for (let s = 0; s < seg; s++) for (let j = 0; j < radial; j++){
+    const a = s*(radial+1) + j, b = a + radial + 1;
+    idx.push(a, b, a+1, b, b+1, a+1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/* The bore, measured in this frame: axis at (0, 20.8) running along z.
+   Its INNER radius is 9.0 to 11.2 - the Cylinder is a tube with a
+   2.3 mm wall, and 13 is its OUTSIDE. */
+const BORE_AXIS_PT  = new THREE.Vector3(0, 20.8, 0);
+const BORE_AXIS_DIR = new THREE.Vector3(0, 0, 1);
+
 function tube(points, radiusAt, seg, radial, detail){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
   const geo = new THREE.TubeGeometry(curve, seg, 1, radial, false);
@@ -194,16 +266,15 @@ function tube(points, radiusAt, seg, radial, detail){
 /* three radii along the length: front, middle, back */
 const taper = ([a,b,c]) => t => t < 0.5 ? lerp(a,b,t*2) : lerp(b,c,(t-0.5)*2);
 
-/* Which way the flanges face. Set by measuring, not by reasoning about
-   the tube's frame. */
-/* Which end of the wedge is the attached root: +1 or -1, set by
-   looking, like the phases. */
+/* Which end of the wedge is the attached root: +1 or -1. */
 export const MINORA_FLIP = 1;
 export const HOOD_FLIP   = 1;
 
+/* The majora still ride a Frenet-framed tube, so they still need a
+   phase. The minora and the prepuce do not: tubeFramed takes its
+   orientation from the bore, so their phases were deleted rather than
+   left sitting at a value that no longer means anything. */
 export const MAJORA_PHASE = 0;
-export const MINORA_PHASE = 1;
-export const HOOD_PHASE   = 0;
 
 export function buildVulva(){
   const group = new THREE.Group();
@@ -256,18 +327,20 @@ export function buildVulva(){
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const sec = foldSection(taper(d.width), d.thick, d.ruffle, MINORA_PHASE, 9+sd, MINORA_FLIP);
+    const sec = foldSection(taper(d.width), d.thick, d.ruffle, 0, 9+sd, MINORA_FLIP);
     const cr  = creases(0.30, 21, 11+sd);
-    add(tube(path, ()=>0, 180, 64, (t,a)=> sec(t,a) + cr(t,a)),
+    add(tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
+                   BORE_AXIS_PT, BORE_AXIS_DIR),
         matMucosa, gMinora, d.swell);
   });
 
   /* ---- prepuce ---- */
   {
     const d = VDIMS.hood;
-    const sec = foldSection(d.width, d.thick, d.ruffle, HOOD_PHASE, 13, HOOD_FLIP);
+    const sec = foldSection(d.width, d.thick, d.ruffle, 0, 13, HOOD_FLIP);
     const cr  = creases(0.3, 13, 17);
-    add(tube(d.path, ()=>0, 120, 56, (t,a)=> sec(t,a) + cr(t,a)),
+    add(tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
+                   BORE_AXIS_PT, BORE_AXIS_DIR),
         matMucosa, gMinora, d.swell);
   }
 
