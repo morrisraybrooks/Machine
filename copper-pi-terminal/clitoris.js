@@ -321,15 +321,32 @@ export function buildClitoris(materials){
   const scales = [];    // {obj, a, b}
 
   const grain = grainTexture();
+  /* TRANSLUCENCY.
+   * Erectile tissue is lit from within: light enters, scatters through
+   * a few millimetres of blood, and comes back coloured. An opaque
+   * material with a sheen can only ever look like painted rubber.
+   *
+   * transmission lets light through; thickness and attenuation decide
+   * what happens to it on the way. attenuationColor is NOT the colour
+   * you see - it is what survives attenuationDistance of travel, so it
+   * is set to deep blood red and the short distance does the rest. Too
+   * long a distance and the tissue goes to glass.
+   *
+   * ior 1.38 is roughly soft tissue; glass is 1.5 and reads wrong.
+   */
   const matErectile = materials?.erectile ?? new THREE.MeshPhysicalMaterial({
     color:0xd98a9c, roughness:0.38, metalness:0, vertexColors:true,
     sheen:1.0, sheenColor:0xffb3c2, sheenRoughness:0.45,
     clearcoat:0.55, clearcoatRoughness:0.38,
+    transmission:0.40, thickness:13, ior:1.38,
+    attenuationColor:new THREE.Color(0x8e1a26), attenuationDistance:11,
     bumpMap:grain, bumpScale:0.035 });
   const matBulb = materials?.bulb ?? new THREE.MeshPhysicalMaterial({
     color:0x9c6a9e, roughness:0.3, metalness:0, vertexColors:true,
     sheen:1.0, sheenColor:0xd79ad2, sheenRoughness:0.35,
     clearcoat:0.72, clearcoatRoughness:0.26,
+    transmission:0.46, thickness:10, ior:1.37,
+    attenuationColor:new THREE.Color(0x5a1444), attenuationDistance:8,
     bumpMap:grain, bumpScale:0.05 });
 
   const addPair = (geoA, geoB, tag)=> pairs.push({
@@ -507,6 +524,15 @@ export function buildClitoris(materials){
     });
     matErectile.color.copy(colA.e).lerp(colB.e, e);
     matBulb.color.copy(colA.b).lerp(colB.b, e);
+    /* Engorged tissue passes LESS light, not more: it is full of blood.
+       So transmission falls and the attenuation distance shortens as it
+       fills, which deepens the colour of what does get through. The
+       obvious guess - brighter and more translucent when engorged - is
+       backwards, and looked it. */
+    matErectile.transmission = lerp(0.40, 0.25, e);
+    matErectile.attenuationDistance = lerp(11, 6.0, e);
+    matBulb.transmission = lerp(0.46, 0.30, e);
+    matBulb.attenuationDistance = lerp(8, 4.5, e);
   }
   applySwell(0);
 
