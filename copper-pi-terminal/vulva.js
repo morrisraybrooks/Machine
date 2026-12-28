@@ -125,6 +125,76 @@ function creases(amp, along = 17, seed = 5){
   };
 }
 
+/* Smooth value noise over (t, a), WRAPPED in a so there is no seam
+   down the fold. Two octaves of this are the soft lumpiness of fat
+   under skin: large and gentle, nothing like the tight lobulation of
+   erectile tissue. */
+function vnoise(seed, nT, nA){
+  const h = (i, j) => hash2(i, ((j % nA) + nA) % nA, seed);
+  return (t, a) => {
+    const u = t*nT, w = a/(Math.PI*2)*nA;
+    const i0 = Math.floor(u), j0 = Math.floor(w);
+    const fu = u-i0, fw = w-j0;
+    const su = fu*fu*(3-2*fu), sw = fw*fw*(3-2*fw);
+    return lerp(lerp(h(i0,j0),   h(i0+1,j0),   su),
+                lerp(h(i0,j0+1), h(i0+1,j0+1), su), sw) - 0.5;
+  };
+}
+
+/* TRANSVERSE SKIN CREASES.
+ *
+ * The skin over the majora is not randomly rough: it is creased ACROSS
+ * the fold, in narrow grooves between broad fields. So this is a
+ * ridge function, not a sine - a sine gives corrugation, evenly
+ * convex and concave, which reads as machining. Raising the valley to
+ * a power narrows it and leaves the fields broad.
+ *
+ * The groove line wanders around the fold rather than running straight,
+ * because real creases are not parallel rings.
+ */
+function rugae(amp, pitch, seed){
+  /* The wander must vary AROUND the fold, not just along it. At a low
+     angular frequency every cross-section got nearly the same shift,
+     so the grooves stayed parallel rings and the pad came out looking
+     like corrugated hose - worse than leaving it smooth. */
+  const wander = vnoise(seed+5, 3, 14);
+  const depth  = vnoise(seed+9, 7, 5);
+  return (t, a) => {
+    const x = t*pitch + wander(t, a)*2.4;
+    const v = Math.abs(Math.cos(Math.PI * x));      // 0 at the groove
+    /* Creases are not all the same depth either: some are set hard,
+       most are faint. */
+    const d = 0.30 + 0.70*clamp01(depth(t, a) + 0.5);
+    return -amp * d * Math.pow(1 - v, 0.55) * Math.sin(Math.PI * clamp01(t));
+  };
+}
+
+/* HAIR FOLLICLES, on the outward face only.
+ *
+ * The labia majora are hair-bearing laterally and smooth medially, so
+ * a field of bumps sprayed over the whole surface would be wrong. In
+ * a bore-framed tube sin(a) IS the outward component, so the mask
+ * comes free from the frame rather than from another fudge constant.
+ */
+function follicles(amp, nT, nA, seed){
+  return (t, a) => {
+    const u = t*nT, w = a/(Math.PI*2)*nA;
+    const i0 = Math.floor(u), j0 = Math.floor(w);
+    let best = 0;
+    for (let di=-1; di<=1; di++) for (let dj=-1; dj<=1; dj++){
+      const i = i0+di, jr = j0+dj;
+      const jw = ((jr % nA) + nA) % nA;
+      if (hash2(i, jw, seed+2) > 0.52) continue;     // not every cell grows one
+      const cu = i  + 0.5 + (hash2(i, jw, seed)   - 0.5)*0.85;
+      const cw = jr + 0.5 + (hash2(i, jw, seed+1) - 0.5)*0.85;
+      const d = Math.hypot(u-cu, w-cw), r = 0.42;
+      if (d < r) best = Math.max(best, Math.cos(d/r * Math.PI/2));
+    }
+    const outward = Math.max(0, Math.sin(a));
+    return amp * best * Math.pow(outward, 1.5) * Math.sin(Math.PI*clamp01(t));
+  };
+}
+
 /* THE SECTION OF A FLAT FOLD.
  *
  * A labium minus has no fat in it: it is a sheet. A bump on one side of
@@ -270,11 +340,8 @@ const taper = ([a,b,c]) => t => t < 0.5 ? lerp(a,b,t*2) : lerp(b,c,(t-0.5)*2);
 export const MINORA_FLIP = 1;
 export const HOOD_FLIP   = 1;
 
-/* The majora still ride a Frenet-framed tube, so they still need a
-   phase. The minora and the prepuce do not: tubeFramed takes its
-   orientation from the bore, so their phases were deleted rather than
-   left sitting at a value that no longer means anything. */
-export const MAJORA_PHASE = 0;
+/* No phase constants left. Every part is bore-framed now, so each one
+   knows which way is outward without being told. */
 
 export function buildVulva(){
   const group = new THREE.Group();
@@ -313,13 +380,24 @@ export function buildVulva(){
     const d = VDIMS.majora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
     const W = taper(d.width), T = taper(d.thick);
+    /* Bore-framed like the folds, so cos(a) lies across the body
+       surface and sin(a) points outward. That is what lets the
+       follicles know which face is the lateral one, and it retires
+       MAJORA_PHASE as well. */
     const sec = (t,a)=>{
-      const b = a + MAJORA_PHASE * Math.PI/2;
-      const c = Math.cos(b), sn = Math.sin(b), w = W(t), th = T(t);
+      const c = Math.cos(a), sn = Math.sin(a), w = W(t), th = T(t);
       return (w*th) / Math.sqrt((th*c)*(th*c) + (w*sn)*(w*sn));
     };
-    const cr = creases(1.1, 15, 3+sd);
-    add(tube(path, ()=>0, 120, 48, (t,a)=> sec(t,a) + cr(t,a)),
+    const fat1 = vnoise(31+sd, 9, 5), fat2 = vnoise(57+sd, 19, 11);
+    const rug  = rugae(0.26, 34, 3+sd);
+    const fol  = follicles(0.30, 34, 26, 71+sd);
+    add(tubeFramed(path, 190, 96,
+          /* The fat has to read in the SILHOUETTE, not just in the
+             shading. At +/-1 mm on a pad 34 mm across it was invisible
+             - the outline stayed a smooth tube. */
+          (t,a)=> sec(t,a) + fat1(t,a)*3.4 + fat2(t,a)*1.3
+                           + rug(t,a) + fol(t,a),
+          BORE_AXIS_PT, BORE_AXIS_DIR),
         matSkin, gMajora, d.swell);
   });
 
