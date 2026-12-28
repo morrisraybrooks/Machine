@@ -189,6 +189,38 @@ function cordTint(v, out){
   return out;
 }
 
+/* THE MEDIAN GROOVE between the two corpora cavernosa.
+ *
+ * In the reference the body is plainly paired: two rounded bodies side
+ * by side with a furrow between them, converging to the glans. Ours was
+ * one smooth tube.
+ *
+ * Cutting it into two tubes would change the envelope and put the cup
+ * fit back in question, so this is a groove instead: a furrow along the
+ * midline, INWARD ONLY. Nothing moves outward, so the fit cannot get
+ * worse - at worst it gains clearance.
+ *
+ * `phase` picks which pair of sides the furrow runs down, because the
+ * tube's own frame decides where a = 0 points and that is not something
+ * to guess at: 0 puts it at a = 0 and pi, 1 at a = pi/2 and 3pi/2.
+ */
+function groove(depth, width, phase = 0, from = 0.04, to = 0.92){
+  const w = width;
+  return (t, a) => {
+    const b = a + phase * Math.PI / 2;
+    const d0 = Math.abs(Math.atan2(Math.sin(b),        Math.cos(b)));
+    const d1 = Math.abs(Math.atan2(Math.sin(b-Math.PI), Math.cos(b-Math.PI)));
+    const cut = Math.exp(-(d0/w)*(d0/w)) + Math.exp(-(d1/w)*(d1/w));
+    /* Dies away at both ends: the groove belongs to the paired body,
+       not to the genu where they have already fused, nor to the neck
+       where the glans takes over. */
+    const u = (t - from) / (to - from);
+    if (u <= 0 || u >= 1) return 0;
+    const fade = Math.sin(Math.PI * u) ** 0.7;
+    return -depth * fade * Math.min(1, cut);
+  };
+}
+
 /* Mulberry lobulation, as on the vestibular bulbs.
  *
  * Value noise cannot make this shape. Noise is a smooth field, so
@@ -306,6 +338,10 @@ function grainTexture(size = 512){
   tex.repeat.set(4,4);
   return tex;
 }
+
+/* Which way round the body's furrow runs; set by looking, not by
+   reasoning about the tube's frame. */
+export let BODY_GROOVE_PHASE = 1;
 
 export function buildClitoris(materials){
   const group = new THREE.Group();
@@ -425,8 +461,9 @@ export function buildClitoris(materials){
                         pts[i][2]-pts[i-1][2]); return L; })();
       const lob  = mulberry(prof, len, st ? 0.55 : 0.42, 3.2, 23);
       const vas  = vessels(prof, len, st ? 0.34 : 0.26, 4.8, 37);
+      const grv  = groove(st ? 1.7 : 1.2, 0.46, BODY_GROOVE_PHASE);
       return tubeGeo(pts, prof, 130, 56,
-        (t, a) => lob(t, a) + vas(t, a).d,
+        (t, a) => lob(t, a) + vas(t, a).d + grv(t, a),
         (t, a, out) => cordTint(vas(t, a), out));
     };
     const g0 = mk(0);
