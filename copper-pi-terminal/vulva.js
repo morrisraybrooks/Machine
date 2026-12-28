@@ -26,7 +26,11 @@ export const VDIMS = {
   /* Fatty outer folds. They run from the mons back to the perineum and
      meet anteriorly. Plump, so nearly round in section. */
   majora: {
-    path:[[13,24,-8],[21,11,-1],[26,-6,2],[27,-25,1],[25,-45,-3],[19,-63,-10],[11,-79,-19]],
+    /* OUTSIDE the mouth, which is at z -16. These used to run z -8 to
+       +2, so the fatty outer folds sat up inside the glass. They are
+       what the rim presses AGAINST; only the minora are drawn in. */
+    path:[[13,24,-23],[21,11,-17],[26,-6,-14],[27,-25,-15],
+          [25,-45,-19],[19,-63,-25],[11,-79,-33]],
     width:[8,17,6], thick:[6,11.5,4.5],   // [front, middle, back]
     swell:1.10
   },
@@ -53,10 +57,10 @@ export const VDIMS = {
    * stretched across the bore, tapering to the perineal end.
    */
   minora: {
-    path:[[1.2,31.8,20],[4.8,30.8,10],[9.2,27.1,0],[11.2,20.8,-8],
-          [12.0,14.0,-15],[13.0,2.0,-19],[12.0,-18.0,-20],
-          [9.0,-36.0,-20],[5.0,-52.0,-21]],
-    width:[9.0,11.5,5.0], thick:2.6,
+    path:[[1.0,29.5,20],[3.9,28.6,10],[7.5,25.7,0],[9.2,20.8,-8],
+          [10.0,15.2,-15],[11.5,2.0,-19],[11.0,-18.0,-20],
+          [8.5,-36.0,-20],[5.0,-52.0,-21]],
+    width:[6.5,8.5,5.0], thick:2.6,
     ruffle:0.44,                 // pronounced frill on the free margin
     swell:1.14
   },
