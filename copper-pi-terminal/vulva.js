@@ -33,14 +33,31 @@ export const VDIMS = {
   /* Thin inner folds - no fat, so they are a FLANGE on a slim core, not
      a tube. A ruffled edge along their length is what makes them read
      as labia minora rather than as piping. */
-  /* The path now runs forward to meet the prepuce's root rather than
-     stopping short of it: anteriorly each labium minus splits, one leaf
-     passing over the glans as the hood. They were three separate pieces
-     that happened to be near each other. */
+  /* DRAWN INTO THE CUP.
+   *
+   * Measured, not assumed: in this frame the bore is centred near
+   * (x 0, y 21) - not on the origin, because the complex is placed so
+   * the GLANS sits on the bore axis and the engorged glans stands well
+   * above the glans tip the frame is built on. It runs from z -16 at
+   * the mouth to z +39 at the dome, radius about 13.
+   *
+   * The minora used to hang at y -57 to 20, entirely below it. Under
+   * vacuum they do not hang: they are drawn up through the mouth and
+   * plastered around the inside of the bore wall, which is why the path
+   * now wraps - t = 0 is deep inside the cup, near the axis, and it
+   * spirals out and down to the perineum at t = 1. The two sides wrap
+   * from the flanks up over the top and meet, so between them they line
+   * the bore.
+   *
+   * Width is a profile now, not one number: widest where the fold is
+   * stretched across the bore, tapering to the perineal end.
+   */
   minora: {
-    path:[[2,20,5],[5,15,5],[10,4,8],[13,-12,7],[12,-28,4],[9,-45,-2],[5,-57,-11]],
-    width:13.0, thick:2.6,       // a sheet: wide across, thin through
-    ruffle:0.44,                 // depth of the frill on the free margin
+    path:[[1.2,31.8,20],[4.8,30.8,10],[9.2,27.1,0],[11.2,20.8,-8],
+          [12.0,14.0,-15],[13.0,2.0,-19],[12.0,-18.0,-20],
+          [9.0,-36.0,-20],[5.0,-52.0,-21]],
+    width:[9.0,11.5,5.0], thick:2.6,
+    ruffle:0.44,                 // pronounced frill on the free margin
     swell:1.14
   },
   /* The prepuce. The minora split anteriorly: one leaf passes OVER the
@@ -103,12 +120,18 @@ function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
       const i = Math.floor(t*n), f = t*n - i, sm = f*f*(3-2*f);
       return lerp(hash2(i, k, seed), hash2(i+1, k, seed), sm) - 0.5;
     };
-    const ends = Math.sin(Math.PI * clamp01(t)) ** 0.55;
+    /* Only ROUND OFF the two ends. A sine over the whole length pinched
+       the fold to nothing well before its tip, which is wrong once the
+       width is a profile in its own right - the fold is widest where it
+       is stretched across the bore, not at its midpoint. */
+    const cap = Math.min(1, clamp01(t)/0.05) * Math.min(1, clamp01(1-t)/0.05);
     /* Coarse lobes first, fine break-up second. At 11 and 27 the lobes
        were too small to read at all - the margin just looked slightly
        rough. A labium's frill is a few big scallops, not a texture. */
+    const w0 = (typeof width === 'function') ? width(t) : width;
     const W = Math.max(thick*1.2,
-                       width * (1 + ruffle*(wob(6,1)*1.5 + wob(17,2)*0.5)) * ends);
+                       w0 * (1 + ruffle*(wob(6,1)*1.5 + wob(17,2)*0.5))
+                          * (0.45 + 0.55*Math.sqrt(cap)));
     const c = Math.cos(b) * flip, sn = Math.sin(b);
 
     const half = x => {
@@ -158,7 +181,7 @@ export const MINORA_FLIP = 1;
 export const HOOD_FLIP   = 1;
 
 export const MAJORA_PHASE = 0;
-export const MINORA_PHASE = 0;
+export const MINORA_PHASE = 1;
 export const HOOD_PHASE   = 0;
 
 export function buildVulva(){
@@ -212,7 +235,7 @@ export function buildVulva(){
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const sec = foldSection(d.width, d.thick, d.ruffle, MINORA_PHASE, 9+sd, MINORA_FLIP);
+    const sec = foldSection(taper(d.width), d.thick, d.ruffle, MINORA_PHASE, 9+sd, MINORA_FLIP);
     const cr  = creases(0.30, 21, 11+sd);
     add(tube(path, ()=>0, 180, 64, (t,a)=> sec(t,a) + cr(t,a)),
         matMucosa, gMinora, d.swell);
