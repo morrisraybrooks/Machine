@@ -68,7 +68,7 @@
   <h3>Clitoral complex</h3>
   <div class="num" id="derived"></div>
   <label>Glans inside the mouth
-    <input type="number" id="depth" value="24" min="-10" max="80" step="1"> mm</label>
+    <input type="number" id="depth" value="18" min="-10" max="80" step="1"> mm</label>
   <label>Complex size <input type="number" id="cscale" value="111" min="30" max="150" step="1"> %</label>
   <label>Complex up / down <input type="number" id="cdrop" value="-7" min="-40" max="40" step="1"> %</label>
   <label>Glans &amp; shaft tilt &mdash; resting <input type="number" id="restand" value="40" min="-30" max="40" step="1"> &deg;</label>
@@ -339,13 +339,17 @@ document.getElementById('stand').addEventListener('input', ()=>{
   document.getElementById(id).addEventListener('input', ()=>{ placeCup(); placeClitoris(); }));
 /* The seated pose, found by sweeping: glans and shaft fully drawn into
    the bore, crura clear of the shell. */
-/* depth 24 at 110%: the bulbs enter the cup either side of the central
-   drain slot (they sit at x 23-34, the slot is +-10 to +-15), clearing
-   the shell by 2.5 mm, while the tube takes 84% of the glans and shaft. */
+/* depth 18 at 111%: swept 12-22 mm with the interference check. 12-20
+   seat; 22 and up push the crura and bulbs through the shell (the old
+   default of 24 put 40 samples through it). 18 is the deepest that still
+   leaves real standoff - 94% of the glans and shaft in the bore, 0.5 mm
+   off the bore wall, 1.3 mm off the shell. 20 seats but touches at
+   0.0 mm; drop to 16 for 2.9 mm of shell clearance if you want margin
+   over depth. */
 /* NOTE: the complex is registered to the bore, so it now moves and turns
    WITH the cup. Up/down, In/out and Tilt therefore change the camera view
    only - they no longer change the fit. Only depth and size do. */
-const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:111,
+const SEATED_POSE = { depth:18, cupY:20, cupZ:-16, cupP:18, cscale:111,
                       cdrop:-7, restand:40, stand:18 };
 function restoreSeated(){
   cupOffset.set(0,0,0); cupScale = 1;
@@ -504,12 +508,19 @@ document.getElementById('b-check').addEventListener('click', async ()=>{
   verdict.className = 'wait'; verdict.textContent = 'Checking…'; detail.textContent = '';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 
+  /* placeClitoris() recentres the complex on the bore from the glans's
+     CURRENT position, so the alignment belongs to the state it last ran
+     in. Blending the swell without re-placing measured the engorged
+     shape through the resting alignment, and the answer then depended
+     on which control had been touched last: depth 18 with tilt 18 read
+     both "0 through the bore wall" and "54 through" from identical
+     settings. Re-place in each state, and restore the live one. */
   const was = A.SW.t;
-  C.applySwell(0); clit.updateMatrixWorld(true);
+  C.applySwell(0); placeClitoris(); clit.updateMatrixWorld(true);
   const before = measure();
-  C.applySwell(1); clit.updateMatrixWorld(true);
+  C.applySwell(1); placeClitoris(); clit.updateMatrixWorld(true);
   const after = measure();
-  C.applySwell(was); A.SW.shown = was; clit.updateMatrixWorld(true);
+  C.applySwell(was); A.SW.shown = was; placeClitoris(); clit.updateMatrixWorld(true);
 
   const fmt = v => (v === Infinity ? '\u2014' : v.toFixed(1));
   const a = after, b = before;
