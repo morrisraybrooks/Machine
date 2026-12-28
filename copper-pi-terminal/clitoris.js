@@ -77,25 +77,12 @@ export const DIMS = {
    never by world position — so a lobe stays on the same patch of tissue
    as it swells, instead of crawling across it. */
 
-/* Irregular value noise on the surface, periodic around the circumference
-   so there is no visible seam. A pure sine grid reads as braiding; real
-   lobulation is uneven, so the lobes need to vary in size and spacing. */
+/* Deterministic pseudo-random from a pair of integers: the same seed
+   always gives the same tissue, so a reload cannot reshuffle it. */
 function hash2(i, j, seed){
   let h = (i*374761393 + j*668265263 + seed*2246822519) | 0;
   h = (h ^ (h >> 13)) * 1274126177 | 0;
   return ((h ^ (h >> 16)) >>> 0) / 4294967295;
-}
-const smooth = x => x*x*(3-2*x);
-
-function valueNoise(t, a, nAround, nAlong, seed){
-  const u = a / (Math.PI*2) * nAround;    // periodic axis
-  const v = t * nAlong;
-  const i0 = Math.floor(u), j0 = Math.floor(v);
-  const fu = smooth(u - i0), fv = smooth(v - j0);
-  const wrap = i => ((i % nAround) + nAround) % nAround;
-  const a00 = hash2(wrap(i0),   j0,   seed), a10 = hash2(wrap(i0+1), j0,   seed);
-  const a01 = hash2(wrap(i0),   j0+1, seed), a11 = hash2(wrap(i0+1), j0+1, seed);
-  return (a00*(1-fu) + a10*fu)*(1-fv) + (a01*(1-fu) + a11*fu)*fv;
 }
 
 /* Seeds on a jittered grid over the surface, spaced `step` MILLIMETRES
@@ -228,16 +215,6 @@ function mulberry(radiusAt, length, hMax, lobeR, seed = 11){
   };
 }
 
-/* fine vascular relief, as on the crura and body */
-function veins(amp){
-  return (t, a) => {
-    const along = Math.sin(t*46 + Math.sin(a*3.0)*1.4);
-    const wrap  = Math.sin(a*5.0 + t*7.0);
-    const fade  = Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.4;
-    return amp * fade * (along*0.62 + wrap*0.38);
-  };
-}
-
 /* tube with an arbitrary radius profile along its length */
 function tubeGeo(points, radiusAt, seg=72, radial=22, detail=null){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
@@ -329,13 +306,26 @@ export function buildClitoris(materials){
   const gd = DIMS.glans;
   const glansGeo = new THREE.SphereGeometry(1, 96, 72);
   (function relief(geo){
+    /* The glans is SMOOTH in the reference - glossy, barely textured.
+       It only needs enough irregularity to stop reading as machined.
+       The old relief was a product of three sines, which tiles: the
+       same lozenge repeats round the whole surface.
+       The sphere's own parameters are a tube's: polar angle along,
+       azimuth around, with the ring radius going as sin. So the same
+       machinery works here - no separate noise needed.
+       Amplitudes are in UNIT-SPHERE units and the glans is ~4 mm, so
+       0.030 is about 0.12 mm of relief, 0.22 a lobe near 1 mm. It is
+       kept that small on purpose: the bore clearance is only 0.5 mm. */
+    const prof = t => Math.max(1e-3, Math.sin(Math.PI * t));
+    const lob  = mulberry(prof, Math.PI, 0.030, 0.22, 41);
+    const vas  = vessels(prof, Math.PI, 0.016, 0.34, 43);
     const p = geo.attributes.position, v = new THREE.Vector3();
     for (let i=0;i<p.count;i++){
       v.fromBufferAttribute(p,i);
       const n = v.clone().normalize();
-      const d = 0.022*Math.sin(n.y*9.0 + n.x*4.0) * Math.sin(n.z*7.0)
-              + 0.012*Math.sin(n.x*15.0)*Math.sin(n.y*13.0);
-      v.addScaledVector(n, d);
+      const t = Math.acos(Math.min(1, Math.max(-1, n.y))) / Math.PI;
+      const a = Math.atan2(n.z, n.x);
+      v.addScaledVector(n, lob(t, a) + vas(t, a));
       p.setXYZ(i,v.x,v.y,v.z);
     }
     geo.computeVertexNormals();
@@ -366,9 +356,19 @@ export function buildClitoris(materials){
   /* ---- body, bending at the genu ---- */
   {
     const d = DIMS.body;
-    const mk = st => tubeGeo(st ? d.pathErect : d.path,
-                             t => lerp(d.r[st][0], d.r[st][1], t),
-                             72, 40, veins(st ? 0.30 : 0.22));
+    /* Same treatment as the crura, finer: the body is shorter and
+       thinner, so the lobes and the vein cells scale down with it,
+       otherwise a single lobe spans the whole shaft. */
+    const mk = st => {
+      const pts  = st ? d.pathErect : d.path;
+      const prof = t => lerp(d.r[st][0], d.r[st][1], t);
+      const len  = (() => { let L = 0; for (let i = 1; i < pts.length; i++)
+        L += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1],
+                        pts[i][2]-pts[i-1][2]); return L; })();
+      const lob  = mulberry(prof, len, st ? 0.55 : 0.42, st ? 3.2 : 2.8, 23);
+      const vas  = vessels(prof, len, st ? 0.34 : 0.26, st ? 4.8 : 4.2, 37);
+      return tubeGeo(pts, prof, 130, 56, (t, a) => lob(t, a) + vas(t, a));
+    };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matErectile);
     gErectile.add(mesh); tissue.push(mesh); parts.glansShaft.push(mesh);
