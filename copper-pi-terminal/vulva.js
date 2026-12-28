@@ -279,6 +279,7 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
   const pos = [], idx = [];
   const P = new THREE.Vector3(), Tn = new THREE.Vector3();
   const R = new THREE.Vector3(), W = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const dir = new THREE.Vector3();
   for (let s = 0; s <= seg; s++){
     const t = s / seg;
     curve.getPointAt(t, P);
@@ -293,8 +294,14 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir){
     W.crossVectors(Tn, R).normalize();
     for (let j = 0; j <= radial; j++){
       const a = j / radial * Math.PI * 2;
-      const r = sectionFn(t, a);
-      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      /* W and R are orthonormal, so this is the unit direction the
+         section point actually heads off in. A section that is given
+         only an ANGLE cannot know which way is down or which way is
+         the midline; given the direction, it can. */
+      dir.set(W.x*ca + R.x*sa, W.y*ca + R.y*sa, W.z*ca + R.z*sa);
+      const r = sectionFn(t, a, dir);
+      const x = ca * r, y = sa * r;
       pos.push(P.x + W.x*x + R.x*y, P.y + W.y*x + R.y*y, P.z + W.z*x + R.z*y);
     }
   }
@@ -336,6 +343,14 @@ function tube(points, radiusAt, seg, radial, detail){
 /* three radii along the length: front, middle, back */
 const taper = ([a,b,c]) => t => t < 0.5 ? lerp(a,b,t*2) : lerp(b,c,(t-0.5)*2);
 
+/* The same, but with the fullest point moved off the midpoint. Sag is
+   not a section asymmetry for a pad that runs vertically - measured,
+   its cross-sections lie nearly flat, only 1 to 3 mm of up/down
+   against 7 to 11 mm across, so there is no up or down inside one to
+   bias. Sag shows along the LENGTH instead: the bulk settles low. */
+const taperAt = ([a,b,c], pk) => t =>
+  t < pk ? lerp(a,b,t/pk) : lerp(b,c,(t-pk)/(1-pk));
+
 /* Which end of the wedge is the attached root: +1 or -1. */
 export const MINORA_FLIP = 1;
 export const HOOD_FLIP   = 1;
@@ -367,6 +382,7 @@ export function buildVulva(){
     side:THREE.DoubleSide });
 
   const scales = [];
+  const morphs = [];
   const meshes = [];
   const add = (geo, mat, g, swell)=>{
     const m = new THREE.Mesh(geo, mat);
@@ -375,18 +391,63 @@ export function buildVulva(){
     return m;
   };
 
+  /* SWELL BY MORPHING THE SECTION, NOT BY SCALING THE MESH.
+   *
+   * A uniform scale is about the complex ORIGIN, which sits 20.8 mm
+   * below the bore axis, so scaling a fold up did not thicken it in
+   * place - it threw it radially outward and into the bore wall. The
+   * fix at the time was to set its swell to 1.0, which stopped the
+   * displacement and also stopped the fold engorging at all.
+   *
+   * Building the same fold twice, slack and full, and interpolating
+   * the vertices gives the swelling back without any of the movement:
+   * every vertex travels along its own short path instead of being
+   * pushed away from a centre that has nothing to do with it. */
+  const addMorph = (geoA, geoB, mat, g)=>{
+    const m = new THREE.Mesh(geoA, mat);
+    g.add(m); meshes.push(m);
+    morphs.push({ mesh:m,
+                  a:Float32Array.from(geoA.attributes.position.array),
+                  b:Float32Array.from(geoB.attributes.position.array) });
+    geoB.dispose();
+    return m;
+  };
+
   /* ---- labia majora ---- */
   [1,-1].forEach(sd=>{
     const d = VDIMS.majora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const W = taper(d.width), T = taper(d.thick);
+    const W = taperAt(d.width, 0.62), T = taperAt(d.thick, 0.62);
     /* Bore-framed like the folds, so cos(a) lies across the body
        surface and sin(a) points outward. That is what lets the
        follicles know which face is the lateral one, and it retires
        MAJORA_PHASE as well. */
-    const sec = (t,a)=>{
+    /* A SWEPT ELLIPSE IS NOT A PAD.
+     *
+     * The detail was landing on a shape that was still a tube, so the
+     * majora read as creased sausages. Two things make a pad out of a
+     * tube, and neither is noise:
+     *
+     * SAG. They are fat under skin in a gravity field, so the bulk
+     * settles low. Biasing the SECTION downward was tried first and
+     * measured as doing nothing at all - down 1.7 against up 1.9, and
+     * 1.1 against 1.2 - because these pads run vertically, so their
+     * sections lie nearly flat and have no meaningful up or down to
+     * bias. It is the length profile that has to carry it: the widest
+     * station moves below the midpoint.
+     *
+     * CONTACT. They press against each other at the midline, and
+     * pressed tissue goes FLAT. A round surface meeting another round
+     * surface is the single clearest tell that nothing is touching.
+     * The flattening is eased in rather than clipped, so it does not
+     * leave a cut edge where it meets the free surface.
+     */
+    const sec = (t,a,dir)=>{
       const c = Math.cos(a), sn = Math.sin(a), w = W(t), th = T(t);
-      return (w*th) / Math.sqrt((th*c)*(th*c) + (w*sn)*(w*sn));
+      let r = (w*th) / Math.sqrt((th*c)*(th*c) + (w*sn)*(w*sn));
+      const med = -sd * dir.x;                   // +1 toward the midline
+      r *= 1 - 0.26*Math.pow(Math.max(0, med), 1.7);
+      return r;
     };
     const fat1 = vnoise(31+sd, 9, 5), fat2 = vnoise(57+sd, 19, 11);
     const rug  = rugae(0.26, 34, 3+sd);
@@ -395,8 +456,8 @@ export function buildVulva(){
           /* The fat has to read in the SILHOUETTE, not just in the
              shading. At +/-1 mm on a pad 34 mm across it was invisible
              - the outline stayed a smooth tube. */
-          (t,a)=> sec(t,a) + fat1(t,a)*3.4 + fat2(t,a)*1.3
-                           + rug(t,a) + fol(t,a),
+          (t,a,dir)=> sec(t,a,dir) + fat1(t,a)*3.4 + fat2(t,a)*1.3
+                               + rug(t,a) + fol(t,a),
           BORE_AXIS_PT, BORE_AXIS_DIR),
         matSkin, gMajora, d.swell);
   });
@@ -405,21 +466,27 @@ export function buildVulva(){
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const sec = foldSection(taper(d.width), d.thick, d.ruffle, 0, 9+sd, MINORA_FLIP);
     const cr  = creases(0.30, 21, 11+sd);
-    add(tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
-                   BORE_AXIS_PT, BORE_AXIS_DIR),
-        matMucosa, gMinora, d.swell);
+    /* Engorgement thickens a fold far more than it widens it. */
+    const build = (kw, kt)=>{
+      const sec = foldSection(t => taper(d.width)(t)*kw, d.thick*kt,
+                              d.ruffle, 0, 9+sd, MINORA_FLIP);
+      return tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
+                        BORE_AXIS_PT, BORE_AXIS_DIR);
+    };
+    addMorph(build(1, 1), build(1.10, 1.38), matMucosa, gMinora);
   });
 
   /* ---- prepuce ---- */
   {
     const d = VDIMS.hood;
-    const sec = foldSection(d.width, d.thick, d.ruffle, 0, 13, HOOD_FLIP);
     const cr  = creases(0.3, 13, 17);
-    add(tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
-                   BORE_AXIS_PT, BORE_AXIS_DIR),
-        matMucosa, gMinora, d.swell);
+    const build = (kw, kt)=>{
+      const sec = foldSection(d.width*kw, d.thick*kt, d.ruffle, 0, 13, HOOD_FLIP);
+      return tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
+                        BORE_AXIS_PT, BORE_AXIS_DIR);
+    };
+    addMorph(build(1, 1), build(1.08, 1.30), matMucosa, gMinora);
   }
 
   const colA = { s: matSkin.color.clone(), m: matMucosa.color.clone() };
@@ -431,6 +498,12 @@ export function buildVulva(){
   function applySwell(t){
     const e = clamp01(t); const k = e*e*(3-2*e);
     scales.forEach(s=> s.obj.scale.copy(s.a).lerp(s.b, k));
+    morphs.forEach(mo=>{
+      const at = mo.mesh.geometry.attributes.position, arr = at.array;
+      for (let i = 0; i < arr.length; i++) arr[i] = mo.a[i] + (mo.b[i]-mo.a[i])*k;
+      at.needsUpdate = true;
+      mo.mesh.geometry.computeVertexNormals();
+    });
     matSkin.color.copy(colA.s).lerp(colB.s, k);
     matMucosa.color.copy(colA.m).lerp(colB.m, k);
     matMucosa.transmission = lerp(0.34, 0.22, k);
