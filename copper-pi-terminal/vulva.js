@@ -83,26 +83,25 @@ export const VDIMS = {
        leaf of these folds, not a separate cap. Lower stations carried
        out toward the majora's medial face, which they were standing
        5.4 mm clear of instead of attaching to. */
-    path:[[0.8,28.2,20],[3.1,27.8,10],[5.9,25.0,0],[7.0,20.8,-8],
-          [7.3,17.5,-15],[8.6,14.0,-19],[12.3,2.0,-28],
-          [12.4,-18.0,-30],[10.2,-36.0,-30],[5.6,-52.0,-31]],
-    /* Width is tangential now, so it costs no radial room and the
-       frill can come back. Radially the fold spans only its thickness:
-       path radius 7 +/- 1.3, well inside the 9.0 inner wall. */
-    /* Measured leak: with half-width 5.0 the fold's radial span was
-       6.1 mm where a perfectly tangential fold would give 2.6, so
-       about a fifth of the width still turns radial. Sized against
-       that measurement rather than against the ideal. */
-    /* NOTHING ABOUT A LABIUM IS UNIFORM ALONG ITS LENGTH.
+    /* ONE FOLD PER SIDE, PREPUCE INCLUDED.
      *
-     * Thickness was one number and the frill one amplitude, so the
-     * fold was the same object from end to end - the clearest way to
-     * look manufactured even when every other detail is right. The
-     * fold now has body where it is drawn over the bore and thins
-     * toward the perineal end, and the frill comes and goes: long
-     * stretches nearly smooth, then a run of deep scallops. Evenly
-     * frilled is as wrong as not frilled at all. */
-    width:[4.5,6.0,4.0], thick:[1.9,2.65,1.6],
+     * The prepuce used to be a third mesh, and closing its gap to the
+     * minora to 0.1 mm meant overlapping two separate closed tubes.
+     * That is what the crumpled, torn, holed surface over the glans
+     * actually was: not a wrap failure, just two skins in the same
+     * place. No amount of tuning the wrap was going to fix it.
+     *
+     * Anatomically there was never a third part to model. Each labium
+     * minus sends a leaf over the glans, and the two leaves meet at
+     * the midline - so the path now STARTS at the midline over the
+     * glans, sweeps laterally and back along the bore wall, out
+     * through the mouth and down to the perineum. The prepuce is its
+     * first third. One surface, nothing to interpenetrate.
+     */
+    path:[[0.0,27.4,18],[3.5,28.2,14],[6.0,27.0,6],[7.0,22.5,-2],
+          [7.2,19.0,-10],[7.3,17.5,-15],[8.6,14.0,-19],[12.3,2.0,-28],
+          [12.4,-18.0,-30],[10.2,-36.0,-30],[5.6,-52.0,-31]],
+    width:[6.5,6.0,4.0], thick:[2.2,2.65,1.6],
     ruffle:0.44,                 // the BASE amplitude; it is modulated
     /* NO bodily swell. Swell here is a uniform scale about the complex
        ORIGIN, which lies 20.8 mm below the bore axis, so scaling by
@@ -113,28 +112,9 @@ export const VDIMS = {
        is why edit after edit barely moved the number.
        The cost is real: the minora no longer visibly engorge. */
     swell:1.0
-  },
-  /* The prepuce. The minora split anteriorly: one leaf passes OVER the
-     glans as the hood, the other under it as the frenulum. The hood
-     matters for this cup - the glans is drawn 18 mm into the bore, and
-     the hood has to go somewhere. */
-  hood: {
-    /* OVER the glans, which measures x +/-7.4, y 13.1 to 28.4,
-       z -0.3 to 19.1 on the bore axis. The old path ran y 19 down to
-       -5 - BELOW the glans - so the prepuce was never covering
-       anything. It now runs along the superior side at radius about
-       8.3, from the glans tip back toward the body, starting where
-       the two minora converge. */
-    /* Radius about 7.1, not 8.1. At the larger one the SWOLLEN fold
-       reached 11.3 and the bore's inner wall out there is 10.2 to
-       11.2. Sitting lower means it rests on the glans, whose top is
-       at radius 7.65 - which is where a prepuce belongs. */
-    path:[[0,26.8,20.5],[0,27.9,14],[0,28.0,7],[0,27.4,1],[0,25.6,-5]],
-    width:9.0, thick:2.8,
-    ruffle:0.14,
-    swell:1.0
   }
 };
+
 
 /* Deterministic pseudo-random from a pair of integers. */
 function hash2(i, j, seed){
@@ -352,14 +332,31 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
          * Blended, because this is only true where the fold is inside
          * the bore. Out past the mouth there is no wall to follow.
          */
-        const phi = (x / r0) * wrap;
+        /* THE WRAP HAS TO BE CAPPED.
+         *
+         * phi = x / r0, so a fold keeps wrapping further the CLOSER
+         * its path runs to the axis. The prepuce's back end sits at
+         * r0 4.8 mm with a half-width of 9, which is 1.88 rad - 107
+         * degrees each way, 215 in total. It wrapped past itself and
+         * tore: visibly crumpled, self-intersecting, holes in it.
+         *
+         * Past the cap the leftover width is laid off TANGENTIALLY
+         * instead, so a fold too wide for its radius flattens out at
+         * the edges rather than curling through its own back. */
+        let phi = (x / r0) * wrap;
+        let extra = 0;
+        if (Math.abs(phi) > PHI_MAX){
+          const sgn = phi < 0 ? -1 : 1;
+          extra = (Math.abs(phi) - PHI_MAX) * r0 * sgn;
+          phi = PHI_MAX * sgn;
+        }
         const cf = Math.cos(phi), sf = Math.sin(phi);
         /* Rodrigues about axisDir, for u perpendicular to it. */
         cr2.crossVectors(axisDir, U);
         const rad = r0 + y;
-        const fx = (U.x*cf + cr2.x*sf) * rad;
-        const fy = (U.y*cf + cr2.y*sf) * rad;
-        const fz = (U.z*cf + cr2.z*sf) * rad;
+        const fx = (U.x*cf + cr2.x*sf) * rad + (-U.x*sf + cr2.x*cf) * extra;
+        const fy = (U.y*cf + cr2.y*sf) * rad + (-U.y*sf + cr2.y*cf) * extra;
+        const fz = (U.z*cf + cr2.z*sf) * rad + (-U.z*sf + cr2.z*cf) * extra;
         const flatX = P.x + W.x*x + R.x*y, flatY = P.y + W.y*x + R.y*y, flatZ = P.z + W.z*x + R.z*y;
         const wx = axisPt.x + axisDir.x*along + fx;
         const wy = axisPt.y + axisDir.y*along + fy;
@@ -389,6 +386,9 @@ const BORE_AXIS_DIR = new THREE.Vector3(0, 0, 1);
 /* There is only a wall to follow inside the cup. The mouth is at
    z = -16; this is full by z = -6 and gone by the mouth. */
 const IN_BORE = P => (P.z + 16) / 10;
+/* About 66 degrees each side. Beyond this a fold is wrapping so far
+   that it meets itself. */
+const PHI_MAX = 1.15;
 
 function tube(points, radiusAt, seg, radial, detail){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
@@ -421,7 +421,6 @@ const taperAt = ([a,b,c], pk) => t =>
 
 /* Which end of the wedge is the attached root: +1 or -1. */
 export const MINORA_FLIP = 1;
-export const HOOD_FLIP   = 1;
 
 /* No phase constants left. Every part is bore-framed now, so each one
    knows which way is outward without being told. */
@@ -550,7 +549,21 @@ export function buildVulva(){
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
     const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
-    const cr  = creases(0.30, 21, 11+sd);
+    /* MUCOSA IS MORE CREASED THAN SKIN, NOT LESS.
+     *
+     * From a photograph taken right after the cup comes off: the
+     * minora carry dense fine wrinkling running ACROSS the fold,
+     * packed far tighter than anything on the majora beside them.
+     * This model had it backwards - the majora had three scales of
+     * relief and the minora had one weak low-frequency crease field,
+     * so they read as smooth straps.
+     *
+     * Dense and shallow, because these are surface wrinkles in a thin
+     * wet sheet, not the deep structural creases of a fat pad. They
+     * relax as the fold fills, so the engorged build gets less. */
+    const rugaeFine   = rugae(0.30, 74, 41+sd);
+    const rugaeCoarse = rugae(0.20, 31, 53+sd);
+    const cr  = creases(0.16, 21, 11+sd);
     /* The frill waxes and wanes along the margin. Floored, not
        centred, so there are genuinely quiet stretches rather than an
        even wobble about the mean. */
@@ -561,24 +574,17 @@ export function buildVulva(){
       const sec = foldSection(t => taper(d.width)(t)*kw,
                               t => taper(d.thick)(t)*kt,
                               rfAt, 0, 9+sd, MINORA_FLIP);
-      return tubeFramed(path, 180, 64, (t,a)=> sec(t,a) + cr(t,a),
+      const relax = kt > 1 ? 0.55 : 1;          // stretched smooth when full
+      return tubeFramed(path, 180, 64,
+                        (t,a)=> sec(t,a) + cr(t,a)
+                                + (rugaeFine(t,a) + rugaeCoarse(t,a)) * relax,
                         BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
     };
     addMorph(build(1, 1), build(1.10, 1.38), matMucosa, gMinora);
   });
 
-  /* ---- prepuce ---- */
-  {
-    const d = VDIMS.hood;
-    const cr  = creases(0.3, 13, 17);
-    const build = (kw, kt)=>{
-      const sec = foldSection(d.width*kw, d.thick*kt, d.ruffle, 0, 13, HOOD_FLIP);
-      /* the prepuce is short enough that one thickness is honest */
-      return tubeFramed(d.path, 120, 56, (t,a)=> sec(t,a) + cr(t,a),
-                        BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
-    };
-    addMorph(build(1, 1), build(1.08, 1.18), matMucosa, gMinora);
-  }
+  /* No prepuce block. It is the first third of each labium minus
+     above, which is what it is in the body too. */
 
   const colA = { s: matSkin.color.clone(), m: matMucosa.color.clone() };
   const colB = { s: new THREE.Color(0xbd7466), m: new THREE.Color(0x92414f) };
