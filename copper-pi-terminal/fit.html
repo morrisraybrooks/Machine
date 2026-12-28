@@ -69,7 +69,7 @@
   <div class="num" id="derived"></div>
   <label>Glans inside the mouth
     <input type="number" id="depth" value="24" min="-10" max="80" step="1"> mm</label>
-  <label>Complex size <input type="number" id="cscale" value="110" min="30" max="150" step="1"> %</label>
+  <label>Complex size <input type="number" id="cscale" value="111" min="30" max="150" step="1"> %</label>
   <label>Complex up / down <input type="number" id="cdrop" value="-7" min="-40" max="40" step="1"> %</label>
   <label>Glans &amp; shaft tilt &mdash; resting <input type="number" id="restand" value="40" min="-30" max="40" step="1"> &deg;</label>
   <label>Glans &amp; shaft tilt &mdash; engorged <input type="number" id="stand" value="18" min="-30" max="40" step="1"> &deg;</label>
@@ -345,7 +345,7 @@ document.getElementById('stand').addEventListener('input', ()=>{
 /* NOTE: the complex is registered to the bore, so it now moves and turns
    WITH the cup. Up/down, In/out and Tilt therefore change the camera view
    only - they no longer change the fit. Only depth and size do. */
-const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:110,
+const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:111,
                       cdrop:-7, restand:40, stand:18 };
 function restoreSeated(){
   cupOffset.set(0,0,0); cupScale = 1;
