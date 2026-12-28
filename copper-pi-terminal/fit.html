@@ -70,10 +70,11 @@
   <label>Glans inside the mouth
     <input type="number" id="depth" value="24" min="-10" max="80" step="1"> mm</label>
   <label>Complex size <input type="number" id="cscale" value="110" min="30" max="150" step="1"> %</label>
-  <label>Complex up / down <input type="number" id="cdrop" value="-5" min="-40" max="40" step="1"> %</label>
-  <label>Glans &amp; shaft tilt <input type="number" id="stand" value="0" min="-30" max="40" step="1"> &deg;</label>
-  <p class="note">Stands the glans and shaft up about the genu. Affects the engorged shape only &mdash; the resting curve is unchanged.</p>
-  <p class="note">Per cent of shell height (147 mm), along the shell's own axis.</p>
+  <label>Complex up / down <input type="number" id="cdrop" value="-7" min="-40" max="40" step="1"> %</label>
+  <label>Glans &amp; shaft tilt &mdash; resting <input type="number" id="restand" value="40" min="-30" max="40" step="1"> &deg;</label>
+  <label>Glans &amp; shaft tilt &mdash; engorged <input type="number" id="stand" value="18" min="-30" max="40" step="1"> &deg;</label>
+  <p class="note">Each stands the glans and shaft up about the genu, which stays anchored at the symphysis. The two states are set separately: the model blends between them as it engorges.</p>
+  <p class="note">Moves the cup along its own axis, in per cent of shell height (147 mm). The complex follows, so the glans stays on the bore.</p>
   <button class="go" id="b-fitc">Largest complex this cup fits</button>
   <div class="num" id="cfit"></div>
   <label><input type="checkbox" id="t-context">Stylised context <small>(not to scale)</small></label>
@@ -219,16 +220,6 @@ function placeClitoris(){
     clit.updateMatrixWorld(true);
   }
 
-  /* Shift the complex along the shell's own axis, as a percentage of
-     shell height - so it stays correct whatever the cup's tilt. */
-  const dropPct = parseFloat(document.getElementById('cdrop').value) || 0;
-  if (dropPct){
-    const SHELL_H = 147.4;
-    const up = new THREE.Vector3(0, 1, 0).applyMatrix4(
-      new THREE.Matrix4().extractRotation(cup.matrixWorld));
-    clit.position.addScaledVector(up, SHELL_H * dropPct / 100);
-    clit.updateMatrixWorld(true);
-  }
   reportGeometry();
 }
 
@@ -322,9 +313,24 @@ function placeCup(){
   const tilt = (parseFloat(document.getElementById('cupP').value) || 0) * Math.PI/180;
   cup.position.set(cupOffset.x, cupOffset.y + dy, cupOffset.z + dz);
   cup.rotation.x = tilt;
+  /* The up/down drop is applied to the CUP, not the complex. The complex
+     is registered to the bore and follows the cup, so the glans stays on
+     the bore axis instead of being slid off it. */
+  const dropPct = parseFloat(document.getElementById('cdrop').value) || 0;
+  if (dropPct){
+    const SHELL_H = 147.4;
+    cup.updateMatrixWorld(true);
+    const up = new THREE.Vector3(0, 1, 0).applyMatrix4(
+      new THREE.Matrix4().extractRotation(cup.matrixWorld));
+    cup.position.addScaledVector(up, -SHELL_H * dropPct / 100);
+  }
   cup.updateMatrixWorld(true);
 }
-document.getElementById('cdrop').addEventListener('input', placeClitoris);
+document.getElementById('cdrop').addEventListener('input', ()=>{ placeCup(); placeClitoris(); });
+document.getElementById('restand').addEventListener('input', ()=>{
+  if (C.setRestStand) C.setRestStand(parseFloat(document.getElementById('restand').value) || 0);
+  placeClitoris();
+});
 document.getElementById('stand').addEventListener('input', ()=>{
   if (C.setStand) C.setStand(parseFloat(document.getElementById('stand').value) || 0);
   placeClitoris();
@@ -339,10 +345,15 @@ document.getElementById('stand').addEventListener('input', ()=>{
 /* NOTE: the complex is registered to the bore, so it now moves and turns
    WITH the cup. Up/down, In/out and Tilt therefore change the camera view
    only - they no longer change the fit. Only depth and size do. */
-const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:110 };
+const SEATED_POSE = { depth:24, cupY:20, cupZ:-16, cupP:18, cscale:110,
+                      cdrop:-7, restand:40, stand:18 };
 function restoreSeated(){
   cupOffset.set(0,0,0); cupScale = 1;
   Object.entries(SEATED_POSE).forEach(([id,v])=> document.getElementById(id).value = v);
+  /* The tilts are shape, not placement: setting the field alone would
+     leave the model standing at whatever it was last set to. */
+  if (C.setRestStand) C.setRestStand(SEATED_POSE.restand);
+  if (C.setStand)     C.setStand(SEATED_POSE.stand);
   placeCup(); placeClitoris();
 }
 document.getElementById('b-snap').addEventListener('click', restoreSeated);

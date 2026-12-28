@@ -57,9 +57,15 @@ export const DIMS = {
      full length of the channel. Measured inner radius of the channel runs
      4.5 mm at the top to about 10 mm lower down, so the crus is kept
      thinner than the earlier guess to clear it. */
-  crus:   { path:[[0,18,-26],[14,18.5,-23],[26,17.5,-20.3],[30,10,-13.3],
-                  [32,2.5,-10.3],[35,-5,-9.3],[34,-12.5,-9.3],
-                  [29,-20,-15.3],[29,-27.5,-17.3]],
+  /* The old path hooked: it bulged ~17 mm anterior at mid-crus and then
+     curled back in, which read as a kink rather than a limb. A crus is a
+     single smooth arc off the genu - diverging laterally while descending,
+     with only a gentle anterior bow where it rides the pubic arch, and
+     tips that taper slightly back toward the midline. Monotone in y,
+     one turning point in x, 9 mm of bow in z. */
+  crus:   { path:[[0,18,-26],[11,17.6,-24.6],[20,15.4,-22.8],[26.5,11.2,-21],
+                  [30.8,5.4,-19.4],[33.4,-1.6,-18.2],[34.6,-9.2,-17.6],
+                  [34.4,-17,-17.8],[32.6,-25,-18.8],[29.5,-32,-20.6]],
             r:[[5.0,2.2],[7.5,3.4]] },
   bulb:   { path:[[16,4,-26],[21,-5,-31],[25,-15,-35],[26,-26,-37],[24,-37,-37]],
             prof:[[0.42,1.0,0.62],[0.42,1.0,0.66]],   // shape along length
@@ -273,11 +279,14 @@ export function buildClitoris(materials){
 
   let lastT = 0;
   let standDeg = 0;          // declared here: applySwell reads it
+  let restDeg  = 0;          // the same adjustment, for the resting shape
   function applySwell(t){
     lastT = t;
     const e = t*t*(3-2*t);
     glansPivot.position.copy(pivotA).lerp(pivotB, e);   // stands proud
-    glans.rotation.x = -(standDeg || 0) * Math.PI / 180 * e;
+    /* Each state carries its own tilt; the glans blends between them
+       exactly as the tissue does, so neither jumps at the ends. */
+    glans.rotation.x = -((restDeg || 0)*(1-e) + (standDeg || 0)*e) * Math.PI / 180;
     scales.forEach(s=> s.obj.scale.copy(s.a).lerp(s.b, e));
     pairs.forEach(s=>{
       const arr = s.geo.attributes.position.array;
@@ -297,24 +306,46 @@ export function buildClitoris(materials){
      tissue engorges. Positive degrees stand it further up. */
   const GENU = { y: 18, z: -26 };
   const bodyPair = pairs.find(q => q.tag === 'body');
+  const bodyA0   = bodyPair ? Float32Array.from(bodyPair.a) : null;
   const bodyB0   = bodyPair ? Float32Array.from(bodyPair.b) : null;
+  const pivotA0  = pivotA.clone();
   const pivotB0  = pivotB.clone();
 
+  /* Rotate a stored state about the genu. Always from the ORIGINAL buffer,
+     never from the current one, so repeated adjustment cannot accumulate
+     error or wind the shape up. */
+  function rotBuf(src, dst, deg){
+    const th = -deg * Math.PI / 180;           // negative lifts the free end
+    const c = Math.cos(th), sn = Math.sin(th);
+    for (let i=0;i<src.length;i+=3){
+      const dy = src[i+1] - GENU.y, dz = src[i+2] - GENU.z;
+      dst[i]   = src[i];
+      dst[i+1] = GENU.y + dy*c - dz*sn;
+      dst[i+2] = GENU.z + dy*sn + dz*c;
+    }
+  }
+  function rotPivot(src, dst, deg){
+    const th = -deg * Math.PI / 180;
+    const c = Math.cos(th), sn = Math.sin(th);
+    const dy = src.y - GENU.y, dz = src.z - GENU.z;
+    dst.set(src.x, GENU.y + dy*c - dz*sn, GENU.z + dy*sn + dz*c);
+  }
+
+  /* Erect state only: the resting curve is untouched. */
   function setStand(deg){
     standDeg = deg || 0;
-    const th = -standDeg * Math.PI / 180;      // negative lifts the free end
-    const c = Math.cos(th), sn = Math.sin(th);
-    if (bodyPair && bodyB0){
-      for (let i=0;i<bodyB0.length;i+=3){
-        const dy = bodyB0[i+1] - GENU.y, dz = bodyB0[i+2] - GENU.z;
-        bodyPair.b[i]   = bodyB0[i];
-        bodyPair.b[i+1] = GENU.y + dy*c - dz*sn;
-        bodyPair.b[i+2] = GENU.z + dy*sn + dz*c;
-      }
-    }
-    const dy = pivotB0.y - GENU.y, dz = pivotB0.z - GENU.z;
-    pivotB.set(pivotB0.x, GENU.y + dy*c - dz*sn, GENU.z + dy*sn + dz*c);
+    if (bodyPair && bodyB0) rotBuf(bodyB0, bodyPair.b, standDeg);
+    rotPivot(pivotB0, pivotB, standDeg);
     applySwell(lastT);                          // re-blend at the current level
+  }
+
+  /* Resting state only: the erect shape is untouched. Positive degrees
+     lift the glans and shaft before any engorgement. */
+  function setRestStand(deg){
+    restDeg = deg || 0;
+    if (bodyPair && bodyA0) rotBuf(bodyA0, bodyPair.a, restDeg);
+    rotPivot(pivotA0, pivotA, restDeg);
+    applySwell(lastT);
   }
 
   /* measurements, for display and sanity-checking against real ones */
@@ -332,6 +363,6 @@ export function buildClitoris(materials){
     };
   }
 
-  return { group, groups:{ erectile:gErectile, bulbs:gBulbs }, parts, glansPivot, setStand,
+  return { group, groups:{ erectile:gErectile, bulbs:gBulbs }, parts, glansPivot, setStand, setRestStand,
            tissue, applySwell, metrics, materials:{ erectile:matErectile, bulb:matBulb } };
 }
