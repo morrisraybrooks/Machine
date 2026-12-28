@@ -58,7 +58,7 @@
   <label><input type="checkbox" id="t-erect" checked><span class="sw" style="background:#d98a9c"></span>Erectile tissue</label>
   <label><input type="checkbox" id="t-bulbs" checked><span class="sw" style="background:#9c6a9e"></span>Vestibular bulbs</label>
   <label><input type="checkbox" id="t-bone" checked><span class="sw" style="background:#e4d8bb"></span>Pubic arch</label>
-  <label><input type="checkbox" id="t-skin"><span class="sw" style="background:#e8bda6"></span>Soft tissue</label>
+  <label><input type="checkbox" id="t-skin"><span class="sw" style="background:#e8bda6"></span>Labia &amp; hood</label>
   <label><input type="checkbox" id="t-half">Cut away half</label>
 </div>
 
@@ -112,6 +112,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { buildAnatomy, mmPerUnit, LANDMARKS } from './anatomy-model.js';
 import { buildClitoris } from './clitoris.js';
+import { buildVulva } from './vulva.js';
 
 /* Brute-force raycasting 58k triangles per sample point is far too slow.
    A bounds tree turns each inside/outside test into a log-time query. */
@@ -174,7 +175,20 @@ scene.add(clit);
    Remove them from the scene entirely — merely hiding them was a bug:
    the checkbox wiring below re-showed them, so the context view drew a
    second clitoris lower down. */
-A.root.remove(A.groups.erect, A.groups.bulbs);
+/* The stylised soft tissue goes too: two lumpy spheres for the majora
+   and one for the mons, in the stylised model's own units. It is
+   replaced by vulva.js, which is in millimetres and in the complex's
+   own frame. */
+A.root.remove(A.groups.erect, A.groups.bulbs, A.groups.skin);
+
+/* Soft tissue. Added to the SAME group as the complex, so it is placed,
+   scaled and turned with it. It is NOT in C.tissue or C.parts, so the
+   interference check and the cup-sizing box never see it: labia are
+   compliant and a rigid check would report them as passing through the
+   shell. Visual context only, by design. */
+const Vu = buildVulva();
+
+clit.add(Vu.group);
 
 /* Bore, measured from Cylinder.stl: axis at x=0, y=93, running along +z.
    Mouth at z = 8.25 (r = 15), narrowing to r = 10 by z = 50, domed by z = 70. */
@@ -655,7 +669,7 @@ const bind = (id, get)=>{
 bind('t-erect', ()=>C.groups.erectile);
 bind('t-bulbs', ()=>C.groups.bulbs);
 bind('t-bone',  ()=>A.groups.bone);
-bind('t-skin',  ()=>A.groups.skin);
+bind('t-skin',  ()=>Vu.group);
 A.groups.muscle.visible = false;
 A.groups.vessels.visible = false;
 A.groups.tracts.visible = true;
@@ -675,13 +689,14 @@ function setSwell(v, moveSlider = true){
   if (moveSlider) slider.value = Math.round(A.SW.t*100);
   pct.innerHTML = `<b>${Math.round(A.SW.t*100)}\u2009%</b> engorged`;
   C.applySwell(A.SW.t);
+  Vu.applySwell(A.SW.t);
   bBefore.classList.toggle('on', A.SW.t < 0.02);
   bAfter.classList.toggle('on', A.SW.t > 0.98);
 }
 slider.addEventListener('input', ()=> setSwell(slider.value/100, false));
 bBefore.addEventListener('click', ()=> setSwell(0));
 bAfter.addEventListener('click', ()=> setSwell(1));
-function resetToFlaccid(){ slider.value = 0; setSwell(0); A.applySwell(0); C.applySwell(0); A.SW.shown = 0; }
+function resetToFlaccid(){ slider.value = 0; setSwell(0); A.applySwell(0); C.applySwell(0); Vu.applySwell(0); A.SW.shown = 0; }
 resetToFlaccid();
 addEventListener('pageshow', resetToFlaccid);
 
