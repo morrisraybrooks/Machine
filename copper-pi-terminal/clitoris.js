@@ -98,6 +98,79 @@ function valueNoise(t, a, nAround, nAlong, seed){
   return (a00*(1-fu) + a10*fu)*(1-fv) + (a01*(1-fu) + a11*fu)*fv;
 }
 
+/* Seeds on a jittered grid over the surface, spaced `step` MILLIMETRES
+   apart: even coverage, irregular placement. Shared by the lobulation
+   and the vessels so both sit in the same surface metric. */
+function scatter(radiusAt, length, step, seed, jitter = 0.45){
+  const seeds = [];
+  const nT = Math.max(2, Math.round(length / step));
+  for (let j = 0; j < nT; j++){
+    const tC   = (j + 0.5) / nT;
+    const circ = 2 * Math.PI * Math.max(0.5, radiusAt(tC));
+    const nA   = Math.max(3, Math.round(circ / step));
+    for (let i = 0; i < nA; i++){
+      seeds.push({
+        t: tC + (hash2(i, j, seed) - 0.5) * jitter / nT,
+        a: (i + 0.5 + (hash2(i, j, seed + 101) - 0.5) * jitter) / nA * Math.PI * 2,
+        h: hash2(i, j, seed + 211)
+      });
+    }
+  }
+  return seeds;
+}
+
+/* Squared distance along the SURFACE, in mm: the angular gap times the
+   local radius, and the length gap times the length. */
+function surfDist2(t, a, rr, s, length){
+  let da = a - s.a;
+  da = Math.atan2(Math.sin(da), Math.cos(da));       // shortest way round
+  const dx = da * rr, dy = (t - s.t) * length;
+  return dx*dx + dy*dy;
+}
+
+/* A VEIN NETWORK, as over the crura.
+ *
+ * The old relief was a product of sines. Sines cannot make a network:
+ * they give a regular criss-cross that reads as braiding, and every
+ * strand runs forever in the same direction. Vessels branch, meet at
+ * junctions and enclose irregular islands of tissue.
+ *
+ * What does have exactly that topology is the set of BOUNDARIES between
+ * scattered cells. For each point take the two nearest seeds: the
+ * difference of those distances falls to zero precisely on the boundary
+ * between their territories, and those boundaries form one connected,
+ * branching, irregular web. Raise the surface where the difference is
+ * small and the web becomes cords lying ON the tissue.
+ *
+ * Purely additive - veins stand proud, they do not cut in - so the
+ * amplitude is kept small and its effect on the fit is checked.
+ */
+function vessels(radiusAt, length, amp, cell, seed = 29){
+  /* Nearly a full cell of jitter. At the lobes' gentle 0.45 the cell
+     rows stayed legible and the web came out banded, like rings round
+     the limb, instead of wandering. */
+  const seeds = scatter(radiusAt, length, cell, seed, 0.95);
+  /* A cord must be THIN next to its cell, or the raised strips meet and
+     the surface reads as cracked mud rather than vessels on tissue. */
+  const w = cell * 0.085;                // half-width of a cord, in mm
+  return (t, a) => {
+    const rr = Math.max(0.5, radiusAt(t));
+    let f1 = Infinity, f2 = Infinity;
+    for (let k = 0; k < seeds.length; k++){
+      const d = surfDist2(t, a, rr, seeds[k], length);
+      if (d < f1){ f2 = f1; f1 = d; } else if (d < f2){ f2 = d; }
+    }
+    const edge = Math.sqrt(f2) - Math.sqrt(f1);      // 0 on a cell boundary
+    if (edge >= w) return 0;
+    const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.35;
+    /* Semicircular section, so the cord reads as a round vessel LYING
+       on the tissue. A smoothstep ridge has a flat top and a hard rim,
+       which catches the light as a crease - the cracked look again. */
+    const u = edge / w;
+    return amp * fade * Math.sqrt(Math.max(0, 1 - u*u));
+  };
+}
+
 /* Mulberry lobulation, as on the vestibular bulbs.
  *
  * Value noise cannot make this shape. Noise is a smooth field, so
@@ -129,33 +202,14 @@ function mulberry(radiusAt, length, hMax, lobeR, seed = 11){
      went back to looking ribbed. Lobes have to sit about TOUCHING -
      centres ~2 radii apart, radii varying only a little - or there is
      no valley between them to read as a crease. */
-  const seeds = [];
-  const STEP = lobeR * 1.9;
-  const nT = Math.max(2, Math.round(length / STEP));
-  for (let j = 0; j < nT; j++){
-    const tC   = (j + 0.5) / nT;
-    const circ = 2 * Math.PI * Math.max(0.5, radiusAt(tC));
-    const nA   = Math.max(3, Math.round(circ / STEP));
-    for (let i = 0; i < nA; i++){
-      const h1 = hash2(i, j, seed);
-      const h2 = hash2(i, j, seed + 101);
-      const h3 = hash2(i, j, seed + 211);
-      seeds.push({
-        t: tC + (h1 - 0.5) * 0.45 / nT,
-        a: (i + 0.5 + (h2 - 0.5) * 0.45) / nA * Math.PI * 2,
-        r: lobeR * (0.80 + h3 * 0.40)
-      });
-    }
-  }
+  const seeds = scatter(radiusAt, length, lobeR * 1.9, seed)
+    .map(s => ({ ...s, r: lobeR * (0.80 + s.h * 0.40) }));
   return (t, a) => {
     const rr = Math.max(0.5, radiusAt(t));
     let best = 0;
     for (let k = 0; k < seeds.length; k++){
       const s = seeds[k];
-      let da = a - s.a;
-      da = Math.atan2(Math.sin(da), Math.cos(da));   // shortest way round
-      const dx = da * rr, dy = (t - s.t) * length;
-      const d2 = dx*dx + dy*dy, r2 = s.r * s.r;
+      const d2 = surfDist2(t, a, rr, s, length), r2 = s.r * s.r;
       if (d2 >= r2) continue;
       const cap = Math.sqrt(r2 - d2) / s.r;          // 1 at the centre, 0 at the rim
       if (cap > best) best = cap;
@@ -325,8 +379,22 @@ export function buildClitoris(materials){
   [1,-1].forEach(sd=>{
     const d = DIMS.crus;
     const path = d.path.map(([x,y,z])=>[sd*x, y, z]);
-    const mk = st => tubeGeo(path, t => lerp(d.r[st][0], d.r[st][1], t),
-                             120, 44, veins(st ? 0.32 : 0.22));
+    /* Broad soft lobulation UNDER a vein network, which is what the
+       reference shows: the crus is not a smooth tube, but its lumps are
+       large and gentle - nothing like the bulbs' grapes - and the
+       vessels lie over the top of them. */
+    const len = (() => { let L = 0; for (let i = 1; i < d.path.length; i++)
+      L += Math.hypot(d.path[i][0]-d.path[i-1][0], d.path[i][1]-d.path[i-1][1],
+                      d.path[i][2]-d.path[i-1][2]); return L; })();
+    const mk = st => {
+      const prof = t => lerp(d.r[st][0], d.r[st][1], t);
+      /* Lobes must be SMALLER than the crus is thick (r runs 7.5 down to
+         3.4 mm). At 6.5 mm they wrapped most of the way round it, so
+         each one flattened a whole facet and the limb went faceted. */
+      const lob  = mulberry(prof, len, st ? 0.70 : 0.55, st ? 4.2 : 3.8, 17);
+      const vas  = vessels(prof, len, st ? 0.46 : 0.34, st ? 6.4 : 5.8, 29);
+      return tubeGeo(path, prof, 190, 64, (t, a) => lob(t, a) + vas(t, a));
+    };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matErectile);
     gErectile.add(mesh); tissue.push(mesh); parts.crura.push(mesh);
