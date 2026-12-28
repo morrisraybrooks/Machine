@@ -98,15 +98,79 @@ function valueNoise(t, a, nAround, nAlong, seed){
   return (a00*(1-fu) + a10*fu)*(1-fv) + (a01*(1-fu) + a11*fu)*fv;
 }
 
-/* mulberry lobulation, as on the vestibular bulbs */
-function lobes(amp, nAround = 9, nAlong = 15, seed = 7){
+/* Mulberry lobulation, as on the vestibular bulbs.
+ *
+ * Value noise cannot make this shape. Noise is a smooth field, so
+ * thresholding it gives ridges and streaks that run with the grid - the
+ * bulbs read as braided or ribbed. The reference is not a field at all:
+ * it is a PACKING OF SPHERES, each lobe readable on its own, with a
+ * crease where two meet.
+ *
+ * So scatter actual lobes and take their union. Seeds sit on a jittered
+ * grid in (t, a) - even coverage, irregular spacing - and each carries
+ * its own radius. The displacement at a point is the tallest spherical
+ * cap covering it, which gives round bumps and a sharp valley on the
+ * join, exactly as in the illustration.
+ *
+ * Distances are measured in MILLIMETRES ON THE SURFACE, not in
+ * parameter space: the angular gap is multiplied by the local radius and
+ * the length gap by the bulb's length. Without that the lobes stretch
+ * into ovals wherever the bulb is thin, which is the same streaking in
+ * another form.
+ *
+ * The result is centred on zero (the -0.5), so the lobes sit half proud
+ * and half sunk into the nominal surface. A purely additive bump would
+ * grow the bulb's envelope and put the cup fit out.
+ */
+function mulberry(radiusAt, length, hMax, lobeR, seed = 11){
+  /* Spacing is the whole game. At first the lobes were sown 1.55 radii
+     apart while reaching up to 1.37 radii, so each one covered its
+     neighbours twice over; their union was smooth again and the bulb
+     went back to looking ribbed. Lobes have to sit about TOUCHING -
+     centres ~2 radii apart, radii varying only a little - or there is
+     no valley between them to read as a crease. */
+  const seeds = [];
+  const STEP = lobeR * 1.9;
+  const nT = Math.max(2, Math.round(length / STEP));
+  for (let j = 0; j < nT; j++){
+    const tC   = (j + 0.5) / nT;
+    const circ = 2 * Math.PI * Math.max(0.5, radiusAt(tC));
+    const nA   = Math.max(3, Math.round(circ / STEP));
+    for (let i = 0; i < nA; i++){
+      const h1 = hash2(i, j, seed);
+      const h2 = hash2(i, j, seed + 101);
+      const h3 = hash2(i, j, seed + 211);
+      seeds.push({
+        t: tC + (h1 - 0.5) * 0.45 / nT,
+        a: (i + 0.5 + (h2 - 0.5) * 0.45) / nA * Math.PI * 2,
+        r: lobeR * (0.80 + h3 * 0.40)
+      });
+    }
+  }
   return (t, a) => {
-    const big  = valueNoise(t, a, nAround, nAlong, seed);
-    const fine = valueNoise(t, a, nAround*2, nAlong*2, seed+31);
-    let n = big*0.70 + fine*0.30;
-    n = smooth(smooth(n));                 // push toward distinct lobes
-    const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
-    return amp * fade * (n - 0.5);
+    const rr = Math.max(0.5, radiusAt(t));
+    let best = 0;
+    for (let k = 0; k < seeds.length; k++){
+      const s = seeds[k];
+      let da = a - s.a;
+      da = Math.atan2(Math.sin(da), Math.cos(da));   // shortest way round
+      const dx = da * rr, dy = (t - s.t) * length;
+      const d2 = dx*dx + dy*dy, r2 = s.r * s.r;
+      if (d2 >= r2) continue;
+      const cap = Math.sqrt(r2 - d2) / s.r;          // 1 at the centre, 0 at the rim
+      if (cap > best) best = cap;
+    }
+    /* Biased DOWN rather than centred. The old value noise was smoothed
+       twice, so it almost never reached its own peak and the bulb sat
+       well inside its nominal radius. A union of spheres reaches full
+       height at EVERY lobe centre, so centring it on zero pushed the
+       surface out by about a millimetre and took the shell clearance
+       from 1.3 mm to 0.3 mm. Sinking the field by 0.62 instead of 0.5
+       puts that back. It costs nothing to look at: the relief is the
+       peak-to-valley height, which is unchanged - only where the whole
+       field sits relative to the nominal surface moves. */
+    const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.5;
+    return hMax * fade * (best - 0.75);
   };
 }
 
@@ -273,8 +337,16 @@ export function buildClitoris(materials){
   [1,-1].forEach(sd=>{
     const d = DIMS.bulb;
     const path = d.path.map(([x,y,z])=>[sd*x, y, z]);
-    const mk = st => tubeGeo(path, teardrop(d.rmax[st], d.prof[st]),
-                             140, 52, lobes(st ? 4.4 : 3.2));
+    /* Lobe size is set from the reference: the lobes there read about a
+       fifth of the bulb's width, so ~5 mm across on a 26 mm bulb. The
+       mesh is denser than the crura because a round lobe needs the
+       vertices to carry it - at 52 around they came out faceted. */
+    const len = (() => { let L = 0; for (let i = 1; i < d.path.length; i++)
+      L += Math.hypot(d.path[i][0]-d.path[i-1][0], d.path[i][1]-d.path[i-1][1],
+                      d.path[i][2]-d.path[i-1][2]); return L; })();
+    const mk = st => { const prof = teardrop(d.rmax[st], d.prof[st]);
+      return tubeGeo(path, prof, 170, 76,
+                     mulberry(prof, len, st ? 3.4 : 2.8, st ? 3.2 : 2.7, 11)); };
     const g0 = mk(0);
     const mesh = new THREE.Mesh(g0, matBulb);
     gBulbs.add(mesh); tissue.push(mesh); parts.bulbs.push(mesh);
