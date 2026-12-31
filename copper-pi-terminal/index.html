@@ -64,6 +64,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ================= scene =================
 const scene = new THREE.Scene();
@@ -874,7 +875,7 @@ const labels = [
   label('hinged hatch: filter access', [96, 196, -56]),
   label('vacuum cup (VacuumCup_Design)', [360, 22, 40]),
 
-  label('cup ports: chosen, not in the STLs yet', [360, 64, -34]),
+  label('cup ports: clitoral and leg zone', [360, 64, -34]),
   label('end plate: 12V jack, switch, HDMI, 2x USB, Cat5', [-168, -44, 56], rear),
   label('vacuum in: clitoral chamber', [172, 40, 38], rear),
   label('vacuum in: outer shell', [172, 20, 74], rear),
@@ -964,10 +965,9 @@ covers.add(hatch);
 // insert drops through the bore at the front apex. Both are already in mm and
 // share one origin, so they need no scaling -- only Z-up turned into Y-up.
 //
-// The cup's own PORTS.md says plainly that NEITHER PORT IS BUILT YET: "the
-// shell and the inserts are sealed solids with no way to draw air out of
-// either zone". The ports below are the CHOSEN layout, but they are drawn on
-// top of the STLs: the STLs themselves still have no holes or bosses.
+// The STLs are the version with real ports and round, swept leg ends: the
+// bosses and the 3 mm holes are in the printed parts. Only the bought Luer
+// fittings and the hoses are drawn here.
 const cupRig = new THREE.Group();
 // turned so the front arch -- which carries both ports and the insert --
 // faces the machine, which is also the short way round for the hoses
@@ -988,8 +988,8 @@ const M_INSERT = new THREE.MeshStandardMaterial({color:0xe6e2ea, roughness:.28, 
 const cupHoses = new THREE.Group();
 machine.add(cupHoses);
 
-// One port, in the STLs' own coordinates: a printed boss, a bought female Luer
-// screwed into it, and the hose barb. `at` is the point on the printed surface,
+// One port's fitting, in the STLs' own coordinates: a bought female Luer
+// screwed into the printed boss, and the hose barb. `at` is the point on the printed surface,
 // `out` the direction the port leaves it, `boss` the boss height above that
 // point. Everything is built along +Z and then turned onto `out`.
 // Only the 3 mm bore is a chosen size; fitting outlines are estimates.
@@ -1003,8 +1003,6 @@ function cupPort(at, out, boss){
     const m = new THREE.Mesh(geo, mat);
     m.rotation.x = Math.PI/2; m.position.z = z; m.castShadow = true; g.add(m);
   };
-  const SINK = 3;                      // boss foot runs into the curved wall
-  add(new THREE.CylinderGeometry(7, 7, boss + SINK, 32), M_INSERT, (boss - SINK)/2);
   add(new THREE.CylinderGeometry(4.4, 4.4, 8, 6), M.brass, boss + 4);
   add(new THREE.CylinderGeometry(2.6, 2.6, 12, 16), M.white, boss + 14);
   add(new THREE.CylinderGeometry(2.4, 3.4, 2.6, 16), M.white, boss + 17);
@@ -1026,8 +1024,8 @@ const portCham = cupPort([0, 93, 84], [0, 0, 1], 4);
 const stl = new STLLoader();
 function loadPart(file, mat, onDone){
   stl.load('cup/' + file, geo => {
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat);
+    // smooth the printed curves, keep real edges sharp
+    const m = new THREE.Mesh(toCreasedNormals(geo, 0.6), mat);
     m.castShadow = true; m.receiveShadow = true;
     cup.add(m);
     if (onDone) onDone(m);

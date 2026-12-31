@@ -202,7 +202,8 @@ The cup this machine drives, from
 [VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design).
 
 **Loaded from the real STLs, not redrawn here.** `cup/Shell.stl`,
-`cup/Cylinder.stl` and `cup/Chamber.stl` are copies of that repo's exports,
+`cup/Cylinder.stl` and `cup/Chamber.stl` are built from that repo's script,
+in a version with real ports and round leg ends that is not in the repo yet,
 so what you see is the printed geometry, not my approximation of it. They are
 already in millimetres and share one origin with each other, so they need no
 scaling — only Z-up turned into Y-up for three.js.
@@ -212,21 +213,14 @@ scaling — only Z-up turned into Y-up for three.js.
 | `Cup` | Show or hide the cup and its two hoses |
 | `Corona insert` | Swap the plain cylinder for the corona chamber |
 
-### The two ports: chosen, but not in the STLs yet
+### The two ports
 
-The cup's own `PORTS.md` says plainly:
+The bosses and holes are part of the printed cup. Only the bought fittings and
+the hoses are drawn on top of the STLs.
 
-> Both vacuum zones need a port and a hose. **Neither is modelled.** … the
-> shell and the inserts are sealed solids with no way to draw air out of
-> either zone.
+![The cup with its ports and round leg ends, corona insert fitted](renders/16-cup-ports.png)
 
-That is still true of the STLs. The ports in this model are drawn on top of
-them, to show the layout that was chosen on 2026-12-31. The holes and bosses
-still have to be added to the cup itself, in `VacuumCup_Design`.
-
-![The chosen ports, corona insert fitted](renders/16-cup-ports.png)
-
-The older renders at the top of this page still show the earlier port positions.
+The older renders at the top of this page still show the earlier cup.
 
 | | Clitoral port | Leg-zone port |
 |---|---|---|
@@ -240,15 +234,19 @@ The clitoral port is on the insert's own axis, so turning the insert only
 twists the hose. Each insert carries its own port, and `Corona insert` swaps
 the port and hose along with the part. The fitting outlines are estimates.
 
-**Fix these before printing.** All are measured from the STLs, except the leak,
-which is a calculation:
+Each insert drops into a round hub in the shell from above, and one AS568-120
+O-ring seals it. None of this has been printed or pressure tested yet.
 
-- **The inserts cannot be fitted as rigid parts.** The shell bore is 25.7 mm;
-  the insert has a 30 mm flare below it and a 27 mm collar above it.
-- **The bore is not sealed.** There is about 0.13 mm of gap all round, which
-  would leak an estimated 30 to 55 L/min against a pump rated 2.5 to 8 L/min.
-- **There is no hand-operated vent or relief valve.** The cup's safety notes
-  say it cannot go into service without them.
+**There is no hand-operated vent or relief valve.** The cup's safety notes say
+it cannot go into service without them, so use it for test prints and bench
+tests only, not on a person.
+
+### The leg ends
+
+Both legs sweep out into a round bulb. The earlier shell pinched each leg end
+to a point, which left a 5 mm nick in the sealing rim and almost no wall there.
+The end wall is now at least 3.5 mm. The narrowest gap between the legs is
+15.2 mm.
 
 ### Hose routing
 
