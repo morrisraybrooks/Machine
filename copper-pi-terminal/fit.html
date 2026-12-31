@@ -490,6 +490,8 @@ function measureGroup(meshes, insert, { inBore=false, underShell=false, clearTo=
   const r = { total:pts.length, throughShell:0, throughInsert:0, through:0,
               min:Infinity };
   pts.forEach(p=>{
+    /* A broken mesh hits nothing, so it would read as a perfect fit. */
+    if (!Number.isFinite(p.x + p.y + p.z)){ r.throughShell++; r.throughInsert++; r.through++; return; }
     const s = inWall(p, shell) || pastShell(p, shell) || (underShell && besideShell(p, shell));
     const i = inWall(p, insert) || (inBore && pastInsert(p, insert));
     if (s) r.throughShell++;
