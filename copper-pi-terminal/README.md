@@ -276,9 +276,10 @@ the only part in the bay that gets warm.
 ## Fluid traps — keeping body fluid out of the pump
 
 The cup this machine drives ([VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design))
-drains most fluid down the open channel between its legs. But over a long
-run, liquid will still be carried up the lines, and liquid reaching a
-diaphragm pump wrecks it.
+drains most fluid down the open channel between its legs, and the tissue
+under the cup and the cylinder produces little. The traps are there for
+accidents: squirting, semen or other body fluid getting into the vacuum
+lines while the machine runs. Liquid reaching a diaphragm pump wrecks it.
 
 **Yes, there is a standard part for this.** The cup's own `PORTS.md` already
 calls for it: *"inline hydrophobic filter or PTFE vented disk at both ports"*.
@@ -310,7 +311,9 @@ make room.
 
 ### Still to decide
 
-- Pot volume. Not sized here — that depends on how long a session runs.
+- Pot volume. It has to hold the largest single burst that could get into a
+  line, not a slow build-up. As drawn a pot is 26 mm across and 40 mm tall,
+  about 21 ml brim-full, and the float ball takes up part of that.
 - Whether the pots should be removable for emptying and cleaning without
   taking the machine apart. They almost certainly should be.
 - A drain or level mark.
