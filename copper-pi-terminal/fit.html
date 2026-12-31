@@ -39,9 +39,18 @@
   .wait{background:#e8edf1;color:#3c4a55;border:1.5px solid #a9b6c0}
   #hint{position:fixed;left:20px;bottom:16px;font-size:16px;color:#54626d}
   small{color:#54626d}
+  #fileNote{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9;max-width:560px;
+    padding:18px 24px;border-radius:12px;background:#7a1f1f;color:#fff;font-size:19px;line-height:1.45}
+  #fileNote[hidden]{display:none}
 </style>
 </head>
 <body>
+<div id="fileNote" hidden>This page cannot work when it is opened as a file. Run <b>python3 serve.py</b> in this folder, then open <b>http://127.0.0.1:8777/fit.html</b></div>
+<script>
+/* Browsers will not load this page's other files from file://. A plain
+   script, because on file:// the module below may never run. */
+if (location.protocol === 'file:') document.getElementById('fileNote').hidden = false;
+</script>
 
 <div class="panel" id="left">
   <h2>Cup fit check</h2>
@@ -74,19 +83,19 @@
   <label>Glans inside the mouth
     <input type="number" id="depth" value="18" min="-10" max="80" step="1"> mm</label>
   <label>Complex size <input type="number" id="cscale" value="111" min="30" max="150" step="1"> %</label>
-  <label>Complex up / down <input type="number" id="cdrop" value="-7" min="-40" max="40" step="1"> %</label>
   <label>Glans &amp; shaft tilt &mdash; resting <input type="number" id="restand" value="40" min="-30" max="40" step="1"> &deg;</label>
   <label>Glans &amp; shaft tilt &mdash; engorged <input type="number" id="stand" value="18" min="-30" max="40" step="1"> &deg;</label>
   <p class="note">Each stands the glans and shaft up about the genu, which stays anchored at the symphysis. The two states are set separately: the model blends between them as it engorges.</p>
-  <p class="note">Moves the cup along its own axis, in per cent of shell height (147 mm). The complex follows, so the glans stays on the bore.</p>
   <button class="go" id="b-fitc">Largest complex this cup fits</button>
   <div class="num" id="cfit"></div>
-  <label><input type="checkbox" id="t-context">Stylised context <small>(not to scale)</small></label>
+  <label><input type="checkbox" id="t-context">Urethra &amp; vagina <small>(not to scale)</small></label>
 
-  <h3>Cup position (mm)</h3>
-  <label>Up / down <input type="number" id="cupY" value="20" step="1"></label>
-  <label>In / out <input type="number" id="cupZ" value="-16" step="1"></label>
+  <h3>Position in the view</h3>
+  <p class="note">These move the cup and the body together, so they change the view and never the fit.</p>
+  <label>Up / down <input type="number" id="cupY" value="20" step="1"> mm</label>
+  <label>In / out <input type="number" id="cupZ" value="-16" step="1"> mm</label>
   <label>Tilt <input type="number" id="cupP" value="18" step="1"> &deg;</label>
+  <label>Along the cup <input type="number" id="cdrop" value="-7" min="-40" max="40" step="1"> % of its height</label>
   <div class="row"><button id="b-snap">Reset to seated pose</button></div>
 
   <h3>Fit cup to complex</h3>
@@ -114,7 +123,7 @@
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
-import { buildAnatomy, mmPerUnit, LANDMARKS } from './anatomy-model.js';
+import { buildAnatomy } from './anatomy-model.js';
 import { buildClitoris } from './clitoris.js';
 import { buildVulva } from './vulva.js';
 
@@ -144,35 +153,20 @@ let zoom = 215;
 
 /* ---------------- anatomy, scaled to mm ---------------- */
 const A = buildAnatomy();
-const world = new THREE.Group();
-world.add(A.root);
-scene.add(world);
-
-const SPAN = {
-  landmark: LANDMARKS.glans.distanceTo(LANDMARKS.introitus),
-  crural:   LANDMARKS.crusTipL.distanceTo(LANDMARKS.crusTipR)
-};
-let MMU = 1;
-function applyScale(mm, basis){
-  MMU = mm / SPAN[basis];
-  A.root.scale.setScalar(MMU);
-  const crural = SPAN.crural * MMU;
-  const lm     = SPAN.landmark * MMU;
-  const bulbW  = LANDMARKS.bulbL.distanceTo(LANDMARKS.bulbR) * MMU;
-  document.getElementById('derived').innerHTML =
-    `glans&rarr;introitus <b>${lm.toFixed(0)} mm</b> &middot; ` +
-    `crural span <b>${crural.toFixed(0)} mm</b> &middot; ` +
-    `bulbs <b>${bulbW.toFixed(0)} mm</b> apart` +
-    `<br><small>The model is drawn from an illustration, not measured. ` +
-    `These two cannot both be right at once &mdash; scale on whichever ` +
-    `one the cup actually has to clear.</small>`;
-}
 
 /* ---------------- clitoral complex: real mm, placed on the bore axis ----------------
    The stylised model stays only as optional context and is NOT measured. */
 const C = buildClitoris();
 const clit = new THREE.Group();
 clit.add(C.group);
+
+/* The stylised bones and tracts, hung on the complex so they follow it.
+   They are in their own units: 34 mm to one matches the two models'
+   crura in width (and in length to a tenth), and the offset puts the
+   point where the crura meet at the genu, (0, 18, -26). */
+A.root.scale.setScalar(34);
+A.root.position.set(0, 18 - 0.95*34, -26 - 0.10*34);
+clit.add(A.root);
 scene.add(clit);
 
 /* The stylised erectile tissue and bulbs are SUPERSEDED by the mm model.
@@ -320,20 +314,6 @@ function onCupReady(){
   NEEDS_CUP.forEach(b=>{ b.disabled = false; });
 }
 
-/* default registration: chamber mouth centred on the glans */
-function snapToGlans(){
-  const ch = boundsOf(cupParts.Chamber);
-  const glansMM = LANDMARKS.glans.clone().multiplyScalar(MMU);
-  // chamber mouth is its lowest z face after rotation
-  cupOffset.set(glansMM.x - ch.centre.x,
-                glansMM.y - ch.centre.y,
-                glansMM.z - ch.box.min.z + 2);
-  document.getElementById('cupY').value = 0;
-  document.getElementById('cupZ').value = 0;
-  document.getElementById('cupP').value = 0;
-  placeCup();
-}
-
 const cupOffset = new THREE.Vector3();
 let cupScale = 1;
 function placeCup(){
@@ -392,6 +372,29 @@ function restoreSeated(){
 }
 document.getElementById('b-snap').addEventListener('click', restoreSeated);
 addEventListener('pageshow', restoreSeated);
+
+/* ---------------- results go out of date ----------------
+   A verdict is about the pose it was measured in. When the pose changes
+   it has to go, or a green "Seats correctly" stands over a cup that no
+   longer fits. The view-only boxes and the swell are not in the list:
+   neither changes what the check measures. */
+const FIT_INPUTS = ['depth', 'cscale', 'restand', 'stand'];
+const NOT_FITTED = 'Not yet fitted.';
+function clearVerdict(){
+  const v = document.getElementById('verdict');
+  v.className = 'wait'; v.textContent = 'Not yet checked.';
+  document.getElementById('detail').textContent = '';
+}
+function clearResults(){
+  clearVerdict();
+  document.getElementById('cfit').textContent = '';
+  document.getElementById('fitout').textContent = NOT_FITTED;
+}
+FIT_INPUTS.forEach(id=> document.getElementById(id).addEventListener('input', clearResults));
+document.getElementById('b-snap').addEventListener('click', clearResults);
+document.getElementById('standoff').addEventListener('input', ()=>{
+  document.getElementById('fitout').textContent = NOT_FITTED;
+});
 
 /* ---------------- interference test ----------------
    Each STL is a closed solid (every edge is shared by two facets), so a
@@ -668,10 +671,14 @@ document.getElementById('b-fit').addEventListener('click', async ()=>{
   const out = document.getElementById('fitout');
   const typed = parseFloat(document.getElementById('standoff').value);
   const standoff = Number.isFinite(typed) ? Math.max(0, typed) : 3;   // 0 is a real answer
-  NEEDS_CUP.forEach(b=>{ b.disabled = true; });
+  /* The search changes the cup, which dates the other results, and the
+     pose must hold still until it is done. */
+  clearResults();
+  const panel = document.getElementById('right');
+  panel.inert = true;
   let best;
   try { best = await sizeCup(standoff, pc=>{ out.textContent = `Searching\u2026 ${pc}%`; }); }
-  finally { NEEDS_CUP.forEach(b=>{ b.disabled = false; }); }
+  finally { panel.inert = false; }
   if (!best){
     out.innerHTML = `<b>No cup size fits.</b> From 70% to 140%, a rigid part is ` +
                     `through a wall. The cup is unchanged.`;
@@ -711,11 +718,11 @@ const bind = (id, get)=>{
 bind('t-erect', ()=>C.groups.erectile);
 bind('t-bulbs', ()=>C.groups.bulbs);
 bind('t-bone',  ()=>A.groups.bone);
+bind('t-context', ()=>A.groups.tracts);
 bind('t-skin',   ()=>Vu.groups.majora);
 bind('t-minora', ()=>Vu.groups.minora);
 A.groups.muscle.visible = false;
 A.groups.vessels.visible = false;
-A.groups.tracts.visible = true;
 Object.entries(PART_TOGGLES).forEach(([name,id])=>{
   document.getElementById(id).addEventListener('change', e=>{
     if (cupParts[name]) cupParts[name].visible = e.target.checked;
@@ -743,9 +750,6 @@ function resetToFlaccid(){ slider.value = 0; setSwell(0); A.applySwell(0); C.app
 resetToFlaccid();
 addEventListener('pageshow', resetToFlaccid);
 
-applyScale(75, 'crural');
-world.visible = false;
-document.getElementById('t-context').addEventListener('change', e=>{ world.visible = e.target.checked; });
 document.getElementById('depth').addEventListener('input', placeClitoris);
 document.getElementById('cscale').addEventListener('input', placeClitoris);
 
@@ -759,6 +763,7 @@ const SEATED_INTAKE = 0.84;
    the glans and shaft in the bore. */
 document.getElementById('b-fitc').addEventListener('click', async ()=>{
   const out = document.getElementById('cfit');
+  clearResults();
   out.textContent = 'Searching…';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 

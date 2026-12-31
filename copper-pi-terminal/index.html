@@ -20,9 +20,18 @@
   button[aria-pressed="true"]{background:#b87333;color:#1b1116;border-color:#ffd9b0}
   #hint{position:fixed;right:18px;bottom:18px;font-size:17px;opacity:.6;text-align:right}
   @media (max-width:640px){#hint{display:none}h1{font-size:21px}#sub{font-size:15px}}
+  #fileNote{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9;max-width:560px;
+    padding:18px 24px;border-radius:12px;background:#7a1f1f;color:#fff;font-size:19px;line-height:1.45}
+  #fileNote[hidden]{display:none}
 </style>
 </head>
 <body>
+<div id="fileNote" hidden>The cup cannot load when this page is opened as a file. Run <b>python3 serve.py</b> in this folder, then open <b>http://127.0.0.1:8777/index.html</b></div>
+<script>
+/* Browsers will not load this page's other files from file://. A plain
+   script, because on file:// the module below may never run. */
+if (location.protocol === 'file:') document.getElementById('fileNote').hidden = false;
+</script>
 <canvas id="c"></canvas>
 <div id="panel">
   <h1>Copper Pipe Pi Terminal</h1>
@@ -549,8 +558,10 @@ const vacPlate = new THREE.Group();
   // internal copper lines: both barbs back into the plumbing
   // each port drops to its own fluid trap (built just below); from the trap
   // the line goes on to the brass tee in its own upright
-  vacPlate.add(wire([[IN-10, PY, PZ1],[92, PY+2, PZ1-6],[86, PY+2, PZ1-8]], 0x2a2a2e, 2.2));
-  vacPlate.add(wire([[IN-10, PY, PZ2],[92, PY+2, PZ2+4],[86, PY+2, PZ2+6]], 0x2a2a2e, 2.2));
+  // each hose rises off its stub and comes down onto the pot's INLET barb,
+  // the one at x 79; the outlet at x 93 is for the filter
+  vacPlate.add(wire([[IN-12, PY, PZ1],[90, PY+7, PZ1+1],[82, PY+10, 34],[79, PY+3, 30]], 0x2a2a2e, 2.2));
+  vacPlate.add(wire([[IN-12, PY, PZ2],[90, PY+7, PZ2-1],[82, PY+10, 76],[79, PY+3, 80]], 0x2a2a2e, 2.2));
 }
 rear.add(vacPlate);
 
@@ -632,10 +643,13 @@ const filtClit  = ptfeFilter(60, 34, 30);
 const filtShell = ptfeFilter(60, 34, 80);
 
 // plumbing: bulkhead barb -> pot inlet -> pot outlet -> PTFE filter -> frame
-[30, 80].forEach(z => {
-  traps.add(wire([[93, 35, z],[86, 44, z],[72, 46, z],[62, 44, z]], 0x2a2a2e, 2.2)); // pot out -> filter
-  traps.add(wire([[60, 24, z],[58, 12, z],[54, 2, z]], 0x2a2a2e, 2.2));              // filter -> frame
+[30, 80].forEach(z => {                  // pot outlet, up and over to the filter
+  traps.add(wire([[93, 36, z],[91, 50, z],[78, 57, z],[64, 56, z],[60, 47, z]], 0x2a2a2e, 2.2));
 });
+// Each filter then goes to the brass tee in its own upright. Both lines pass
+// the vacuum end plate in the gap it leaves for the tees, at its two edges.
+traps.add(wire([[60, 21, 30],[61, 10, 24],[72, 5, 12],[96, 6, 10.5],[111, 8, 10.5]], 0x2a2a2e, 2.2));
+traps.add(wire([[60, 21, 80],[61, 11, 88],[72, 7, 99],[96, 7, 100.5],[111, 8, 100.5]], 0x2a2a2e, 2.2));
 
 // ---------- rotary vacuum pulse valve (chopper disc) ----------
 // PROPOSED PLACEMENT. Design only, nothing built, and it does not appear in
@@ -689,8 +703,12 @@ const valve = new THREE.Group();
   const guard = new THREE.Mesh(new THREE.TorusGeometry(23, 1.6, 8, 40), M.steel);
   guard.position.z = 9; valve.add(guard);
 }
-// mounted on the plate beside the pump, disc facing out into the bay
-valve.position.set(-10, -30, FACE + 3);
+// mounted on the plate beside the pump, disc facing out into the bay. It is
+// 49 mm across the guard and the pump's motor starts at x -2, so it sits well
+// to the left; turned a quarter so the plenum is beside it and not hanging
+// over the bottom rail.
+valve.position.set(-48, -28, FACE + 3);
+valve.rotation.z = -Math.PI/2;
 rear.add(valve);
 
 // ---------- brass tees soldered into the frame pipe ----------
@@ -781,16 +799,16 @@ const WCOL = [0xd93b3b,0x1f7fd6,0x2fa84f,0xf2c21b,0xe8e4de,0x1a1a1a,0xe07820,0x8
 // board sitting on the breadboard on the LOWER deck. Both live in the rear
 // frame's coordinates now, so the ribbon does too.
 const ribbonW = new THREE.Group(); machine.add(ribbonW);
-// Pi GPIO header sits near world (12, 86, -31); the breakout on the plate
-// near world (-50, 68, -108).
+// Pi GPIO header is at (12, 79, -33) in the machine; the header on the edge
+// of the breakout is at (-9, 77, -93), its 21 mm length standing up in y.
 for(let i=0;i<16;i++){
   const o = (i-7.5)*1.5;
   ribbonW.add(wire([
-    [ 12 + o*0.9,  86, -33],
-    [  4 + o*0.8, 104, -56],
-    [-18 + o*0.5,  96, -84],
-    [-38 + o*0.2,  80, -100],
-    [-50,          68 + o*0.9, -104]
+    [ 12 + o*0.9,  79, -34],
+    [ 11 + o*0.8,  84, -48],
+    [  2 + o*0.5,  88 + o*0.4, -66],
+    [ -8 + o*0.2,  80 + o*0.8, -82],
+    [ -9,          77 + o*0.9, -93]
   ], WCOL[i%WCOL.length], .8));
 }
 
@@ -861,7 +879,7 @@ const labels = [
   label('vacuum in: clitoral chamber', [172, 40, 38], rear),
   label('vacuum in: outer shell', [172, 20, 74], rear),
   label('vacuum pump, strapped down', [42, -58, 34], rear),
-  label('rotary pulse valve (proposed)', [-10, -62, 62], rear),
+  label('rotary pulse valve (proposed)', [-48, -62, 62], rear),
   label('power lead',          [-70, 6, 34], rear),
 ];
 labels.forEach(l=>l.visible = false);
@@ -1004,7 +1022,10 @@ function loadPart(file, mat, onDone){
     m.castShadow = true; m.receiveShadow = true;
     cup.add(m);
     if (onDone) onDone(m);
-  }, undefined, err => console.warn('cup part failed:', file, err));
+  }, undefined, err => {
+    console.warn('cup part failed:', file, err);
+    $('sub').textContent = 'The cup did not load: cup/' + file + ' is missing or blocked';
+  });
 }
 let insertCyl = null, insertCham = null;
 loadPart('Shell.stl', M_SHELL);

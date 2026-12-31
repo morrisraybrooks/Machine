@@ -8,7 +8,14 @@ just structure: it is sealed and holds the vacuum. The pump feeds it
 through a brass tee let into the pipe, so the whole frame is the
 reservoir.
 
-Open `index.html` in a browser. No build step, no install.
+Run `python3 serve.py` in this folder, then open one of these. No build step,
+no install. Opened as plain files the pages cannot load the cup or the models.
+
+| Page | What it is |
+|---|---|
+| <http://127.0.0.1:8777/index.html> | The terminal, the cup and the set-up |
+| <http://127.0.0.1:8777/fit.html> | The cup fit check |
+| <http://127.0.0.1:8777/anatomy.html> | The anatomy model |
 
 ## Controls
 
