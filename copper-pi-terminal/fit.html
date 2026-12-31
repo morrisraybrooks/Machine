@@ -9,9 +9,10 @@
             font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#10171d}
   canvas{display:block;touch-action:none}
   .panel{position:fixed;background:rgba(255,255,255,.88);
-         box-shadow:0 2px 16px rgba(0,0,0,.16);padding:16px 20px}
-  #left{top:0;left:0;border-bottom-right-radius:14px;width:252px}
-  #right{top:0;right:0;border-bottom-left-radius:14px;width:300px}
+         box-shadow:0 2px 16px rgba(0,0,0,.16);padding:16px 20px;
+         max-height:100vh;box-sizing:border-box;overflow-y:auto}
+  #left{top:0;left:0;border-bottom-right-radius:14px;width:292px}
+  #right{top:0;right:0;border-bottom-left-radius:14px;width:340px}
   h2{margin:0 0 10px;font-size:20px}
   h3{margin:16px 0 7px;font-size:17px;color:#33414c;
      text-transform:uppercase;letter-spacing:.06em}
@@ -32,6 +33,7 @@
   #verdict{margin-top:12px;padding:11px 13px;border-radius:9px;font-size:17px;
            font-weight:600;line-height:1.35}
   .ok{background:#dff0e2;color:#1a5c2c;border:1.5px solid #6fae82}
+  .warn{background:#fbefd2;color:#6b4a0c;border:1.5px solid #d3ab54}
   .bad{background:#f8dfe0;color:#7d1f25;border:1.5px solid #cf7a80}
   .wait{background:#e8edf1;color:#3c4a55;border:1.5px solid #a9b6c0}
   #hint{position:fixed;left:20px;bottom:16px;font-size:16px;color:#54626d}
@@ -184,9 +186,8 @@ A.root.remove(A.groups.erect, A.groups.bulbs, A.groups.skin);
 
 /* Soft tissue. Added to the SAME group as the complex, so it is placed,
    scaled and turned with it. It is NOT in C.tissue or C.parts, so the
-   interference check and the cup-sizing box never see it: labia are
-   compliant and a rigid check would report them as passing through the
-   shell. Visual context only, by design. */
+   cup-sizing box never sees it. The interference check measures it
+   separately from the rigid parts, because labia are compliant. */
 const Vu = buildVulva();
 
 clit.add(Vu.group);
@@ -378,194 +379,217 @@ function restoreSeated(){
 document.getElementById('b-snap').addEventListener('click', restoreSeated);
 addEventListener('pageshow', restoreSeated);
 
-/* ---------------- clearance test ----------------
-   Parity (inside/outside) is unreliable here: the cup parts are open
-   shells, not closed solids, so ray crossings do not classify cleanly.
-   Instead measure the distance from each tissue sample to the nearest
-   point on the cup surface. That answers the real question — how close
-   does tissue come to the wall, and where does it press into it. */
+/* ---------------- interference test ----------------
+   Each STL is a closed solid (every edge is shared by two facets), so a
+   wall has two faces and there are two ways to be on the wrong side:
+     IN the material   - ray parity against that one part, or
+     PAST the material - an even number of crossings, so parity cannot
+                         see it. This needs a test that knows which side
+                         of the part the tissue belongs on.
+   The Cylinder and the Chamber are ALTERNATIVE inserts whose walls
+   coincide below z 30. They are never fitted together and are never
+   tested together: counted as a pair, their crossings cancel.
 
-const CONTACT_MM = 2.0;     // closer than this counts as contact
+   Everything here runs in the cup's own coordinates, so moving, tilting
+   or scaling the cup cannot leave a stale reference point behind. */
 
-function sampleTissue(step = 11, meshes = C.tissue){
-  const pts = [];
-  const v = new THREE.Vector3();
+const INSERTS = ['Cylinder', 'Chamber'];
+/* Coprime with the vertices per ring (65, 97, ...), so the samples
+   spiral around a tube instead of running down a few lines of it. */
+const SAMPLE_STEP = 7;
+const RIM_Z = -1.75;        // the shell's rim, the face that meets the body
+
+/* tissue vertices, in cup coordinates */
+function sampleTissue(meshes, step = SAMPLE_STEP){
+  const pts = [], toCup = new THREE.Matrix4();
+  cup.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(cup.matrixWorld).invert();
   meshes.forEach(mesh=>{
-    mesh.updateMatrixWorld(true);
+    mesh.updateWorldMatrix(true, false);
+    toCup.multiplyMatrices(inv, mesh.matrixWorld);
     const pos = mesh.geometry.attributes.position;
-    for (let i=0;i<pos.count;i+=step){
-      v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
-      pts.push(v.clone());
-    }
+    for (let i=0;i<pos.count;i+=step)
+      pts.push(new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(toCup));
   });
   return pts;
 }
 
-
-/* Is a point inside the printed SOLID?
-   Each STL part is a watertight solid (a wall has thickness), so ray
-   parity is valid PER PART: an odd number of crossings means inside
-   that part. Parity across the union of parts is not valid, and face
-   normals proved unreliable — hence one test per part, OR'd together.
-   Verified against a control pose sitting in open air. */
-const _ray = new THREE.Raycaster();
-const _dirs = [new THREE.Vector3(0.577,0.577,0.577),
-               new THREE.Vector3(-0.577,0.577,-0.577),
-               new THREE.Vector3(0.577,-0.577,0.577)];
-
-function insideSolid(p, parts){
-  for (const mesh of parts){
-    let votes = 0;
-    for (const d of _dirs){
-      _ray.set(p, d);
-      _ray.far = 100000;
-      const hits = _ray.intersectObject(mesh, false);
-      if (hits.length % 2 === 1) votes++;
-    }
-    if (votes >= 2) return true;       // majority, robust to edge hits
-  }
-  return false;
+/* distances at which a ray meets a part, out to `far` */
+const _ray = new THREE.Ray();
+function crossings(part, from, dir, far = Infinity){
+  _ray.origin.copy(from); _ray.direction.copy(dir);
+  return part.geometry.boundsTree.raycast(_ray, THREE.DoubleSide)
+    .map(h=>h.distance).filter(d=>d <= far);
 }
 
-const _local = new THREE.Vector3();
-const _hit   = { point: new THREE.Vector3(), distance: 0 };
-const _inv   = new THREE.Matrix4();
+const _dirs = [new THREE.Vector3(1,1,1).normalize(),
+               new THREE.Vector3(-1,1,-1).normalize(),
+               new THREE.Vector3(1,-1,1).normalize()];
+const OUTWARD = new THREE.Vector3(0,0,1), BODYWARD = new THREE.Vector3(0,0,-1);
 
-function nearestSurface(p, parts){
-  let best = Infinity;
-  for (const mesh of parts){
-    if (!mesh.geometry.boundsTree) continue;
-    _inv.copy(mesh.matrixWorld).invert();
-    _local.copy(p).applyMatrix4(_inv);
-    const res = mesh.geometry.boundsTree.closestPointToPoint(_local, _hit);
-    if (res) best = Math.min(best, res.distance * cupScale);
-  }
-  return best;
+/* in the material of ONE part: majority of three rays, robust to edge hits */
+function inWall(p, part){
+  let votes = 0;
+  for (const d of _dirs) if (crossings(part, p, d).length % 2) votes++;
+  return votes >= 2;
 }
 
-const SEATED_MM = 1.5;   // closer than this counts as seated on the surface
-/* Depth-into-material cannot measure escape: it is capped at half the
-   wall thickness, so tissue that punches clean through reads "outside"
-   again — it gave an identical 1.75 mm at 100%, 130% and 150%.
-   Containment is instead tested against a SEED point known to lie in the
-   cavity: count crossings of the wall along the segment seed -> point.
-   Odd means the point is on the far side of a wall, i.e. escaped. */
-let cavitySeed = null;
-function setCavitySeed(){
-  const cyl = cupParts.Cylinder;
-  if (!cyl) return;
-  cyl.updateMatrixWorld(true);
-  cavitySeed = new THREE.Vector3(0, BORE.y, 22).applyMatrix4(cyl.matrixWorld);
+/* Is there wall between the bore axis and the point? The axis runs
+   mouth to dome, and p is reached from the station level with it, so
+   this catches a point past the side wall and one past the dome. Below
+   the mouth nothing is in the way, which is right: that is the opening. */
+const _foot = new THREE.Vector3(), _to = new THREE.Vector3();
+const domeOf = part => part.userData.dome ??= BORE.mouthZ - 0.5 +
+  Math.min(...crossings(part, new THREE.Vector3(BORE.x+0.01, BORE.y+0.01, BORE.mouthZ), OUTWARD));
+function wallFromAxis(p, part, top){
+  _foot.set(BORE.x, BORE.y, clamp(p.z, BORE.mouthZ, top));
+  _to.copy(p).sub(_foot);
+  const len = _to.length();
+  return len > 1e-6 && crossings(part, _foot, _to.divideScalar(len), len).length > 0;
+}
+const pastInsert = (p, insert) => wallFromAxis(p, insert, domeOf(insert));
+
+/* Past the shell: open sky above, and the shell between the point and
+   the body. Under the shell there is always a roof overhead. */
+const underSky  = (p, shell) => crossings(shell, p, OUTWARD).length === 0;
+const pastShell = (p, shell) => underSky(p, shell) && crossings(shell, p, BODYWARD).length > 0;
+
+/* Beside the shell: above its rim with no roof, but off to one side.
+   Wrong for the crura and bulbs, which must be held under it. Not wrong
+   for the labia, which may lie in the open gap between the legs. */
+const besideShell = (p, shell) => p.z > RIM_Z && underSky(p, shell) &&
+  wallFromAxis(p, shell, Infinity);
+
+function nearestSurface(p, part){
+  const hit = part.geometry.boundsTree.closestPointToPoint(p);
+  return hit ? hit.distance * cupScale : Infinity;
 }
 
-const _seg = new THREE.Vector3();
-function escaped(p, parts){
-  if (!cavitySeed) setCavitySeed();
-  if (!cavitySeed) return false;
-  _seg.copy(p).sub(cavitySeed);
-  const len = _seg.length();
-  if (len < 1e-6) return false;
-  _seg.divideScalar(len);
-  _ray.set(cavitySeed, _seg);
-  _ray.far = len;
-  let crossings = 0;
-  for (const mesh of parts) crossings += _ray.intersectObject(mesh, false).length;
-  return crossings % 2 === 1;
-}
-
-/* The glans and shaft are drawn INTO the bore: they should be inside the
-   cylinder, clear of its wall. The crura and bulbs stay OUTSIDE the bore,
-   held under the shell. Two different tests, reported separately. */
-function measureGroup(meshes, parts){
-  parts.forEach(m=>m.updateMatrixWorld(true));
-  const pts = sampleTissue(11, meshes);
-  let min = Infinity, seated = 0, buried = 0;
+/* One tissue group against the Shell and ONE insert.
+     inBore     it belongs inside the insert, so past the insert is an escape
+     underShell it belongs under the shell, so beside the shell is one too
+     clearTo    the part whose clearance is reported */
+function measureGroup(meshes, insert, { inBore=false, underShell=false, clearTo=null } = {}){
+  const shell = cupParts.Shell;
+  const pts = sampleTissue(meshes);
+  const r = { total:pts.length, throughShell:0, throughInsert:0, through:0,
+              min:Infinity };
   pts.forEach(p=>{
-    const d = nearestSurface(p, parts);
-    if (escaped(p, parts)){ buried++; return; }    // on the wrong side of a wall
-    if (insideSolid(p, parts)){ seated++; return; } // pressed into the surface
-    if (d < min) min = d;
-    if (d < SEATED_MM) seated++;
+    const s = inWall(p, shell) || pastShell(p, shell) || (underShell && besideShell(p, shell));
+    const i = inWall(p, insert) || (inBore && pastInsert(p, insert));
+    if (s) r.throughShell++;
+    if (i) r.throughInsert++;
+    if (s || i){ r.through++; return; }
+    if (!clearTo) return;
+    r.min = Math.min(r.min, nearestSurface(p, clearTo));
   });
-  return { total: pts.length, min, seated, buried };
+  return r;
 }
 
 /* how much of the glans+shaft is actually drawn inside the bore */
 function intakeFraction(){
   const bore = cupParts.Cylinder;
   if (!bore) return 0;
-  bore.updateMatrixWorld(true);
+  bore.updateWorldMatrix(true, false);
   if (!bore.geometry.boundingBox) bore.geometry.computeBoundingBox();
   const box = bore.geometry.boundingBox.clone().applyMatrix4(bore.matrixWorld);
-  const pts = sampleTissue(11, C.parts.glansShaft);
-  let inside = 0;
-  pts.forEach(p=>{ if (box.containsPoint(p)) inside++; });
-  return pts.length ? inside/pts.length : 0;
+  const pts = sampleTissue(C.parts.glansShaft).map(p=>p.applyMatrix4(bore.matrixWorld));
+  return pts.length ? pts.filter(p=>box.containsPoint(p)).length/pts.length : 0;
 }
 
-function measure(){
-  const boreParts  = [cupParts.Cylinder, cupParts.Chamber].filter(Boolean);
-  const shellParts = [cupParts.Shell].filter(Boolean);
-  return {
-    intake:   measureGroup(C.parts.glansShaft, boreParts),
+/* everything, in the pose and swell it is in now, with one insert fitted */
+function measure(insertName, { labia=true } = {}){
+  const insert = cupParts[insertName];
+  const r = {
+    insert:   insertName,
     drawnIn:  intakeFraction(),
-    envelope: measureGroup([...C.parts.crura, ...C.parts.bulbs], shellParts)
+    shaft:    measureGroup(C.parts.glansShaft, insert, { inBore:true, clearTo:insert }),
+    envelope: measureGroup([...C.parts.crura, ...C.parts.bulbs], insert,
+                           { underShell:true, clearTo:cupParts.Shell })
   };
+  if (labia){
+    r.majora = measureGroup(Vu.groups.majora.children, insert);
+    r.minora = measureGroup(Vu.groups.minora.children, insert, { inBore:true });
+  }
+  return r;
+}
+
+/* Run fn with the tissue at each swell, then put the live state back.
+   placeClitoris() recentres the complex on the bore from the glans's
+   CURRENT position, so the alignment belongs to the state it last ran
+   in. Blending the swell without re-placing measured the engorged shape
+   through the resting alignment. */
+function atEachState(fn){
+  const was = A.SW.t;
+  const at = t => { C.applySwell(t); Vu.applySwell(t); placeClitoris(); };
+  try {
+    at(0); const resting = fn();
+    at(1); const engorged = fn();
+    return { resting, engorged };
+  } finally { at(was); A.SW.shown = was; }
+}
+
+/* Both states count. The rigid parts and the labia are kept apart: a
+   rigid part through a wall means the cup does not fit, while labia are
+   compliant and would deform. But the drawn labia ARE through the wall,
+   so that is never reported as seating correctly either. */
+function judge(insertName){
+  const m = atEachState(()=>measure(insertName));
+  const rigid = [], soft = [];
+  [['glans and shaft','shaft',rigid], ['crura and bulbs','envelope',rigid],
+   ['labia majora','majora',soft], ['labia minora','minora',soft]].forEach(([label,k,list])=>{
+    [[`the ${insertName} wall`,'throughInsert'], ['the Shell','throughShell']].forEach(([wall,n])=>{
+      const rest = m.resting[k][n], full = m.engorged[k][n];
+      if (rest || full)
+        list.push(`${label} through ${wall} (${rest} samples resting, ${full} engorged)`);
+    });
+  });
+  if (m.engorged.drawnIn < 0.5)
+    rigid.push(`only ${(m.engorged.drawnIn*100).toFixed(0)}% of the glans and shaft is inside the bore`);
+  return { insert:insertName, ...m, rigid, soft };
 }
 
 /* exposed so the fit can be checked from the console */
-window.__fit = { measure, insideSolid, nearestSurface, escaped, setCavitySeed, C, THREE, get parts(){
-  return [cupParts.Shell, cupParts.Chamber, cupParts.Cylinder].filter(Boolean); } };
+window.__fit = { measure, judge, inWall, pastInsert, pastShell, besideShell, sampleTissue,
+  C, Vu, cup, THREE, parts:cupParts };
 
 document.getElementById('b-check').addEventListener('click', async ()=>{
   const verdict = document.getElementById('verdict');
   const detail  = document.getElementById('detail');
-  verdict.className = 'wait'; verdict.textContent = 'Checking…'; detail.textContent = '';
+  const missing = ['Shell', ...INSERTS].filter(n=>!cupParts[n]);
+  detail.textContent = '';
+  if (missing.length){
+    verdict.className = 'bad';
+    verdict.textContent = `Cannot check: ${missing.join(', ')} not loaded.`;
+    return;
+  }
+  verdict.className = 'wait'; verdict.textContent = 'Checking\u2026';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 
-  /* placeClitoris() recentres the complex on the bore from the glans's
-     CURRENT position, so the alignment belongs to the state it last ran
-     in. Blending the swell without re-placing measured the engorged
-     shape through the resting alignment, and the answer then depended
-     on which control had been touched last: depth 18 with tilt 18 read
-     both "0 through the bore wall" and "54 through" from identical
-     settings. Re-place in each state, and restore the live one. */
-  const was = A.SW.t;
-  C.applySwell(0); placeClitoris(); clit.updateMatrixWorld(true);
-  const before = measure();
-  C.applySwell(1); placeClitoris(); clit.updateMatrixWorld(true);
-  const after = measure();
-  C.applySwell(was); A.SW.shown = was; placeClitoris(); clit.updateMatrixWorld(true);
-
+  const results = INSERTS.map(judge);
   const fmt = v => (v === Infinity ? '\u2014' : v.toFixed(1));
-  const a = after, b = before;
+  const both = (r, get) => `${get(r.resting)} resting, ${get(r.engorged)} engorged`;
 
-  detail.innerHTML =
-    `<b>Glans &amp; shaft &rarr; bore</b><br>` +
-    `drawn in ${(a.drawnIn*100).toFixed(0)}% engorged ` +
-    `(${(b.drawnIn*100).toFixed(0)}% flaccid), ` +
-    `wall clearance ${fmt(a.intake.min)} mm, ` +
-    `${a.intake.buried} through the bore wall<br>` +
-    `<b>Crura &amp; bulbs &rarr; shell</b><br>` +
-    `${a.envelope.seated} seated on the inner surface, ` +
-    `<b>${a.envelope.buried} through the shell</b> ` +
-    `(${b.envelope.buried} flaccid), closest ${fmt(a.envelope.min)} mm`;
+  detail.innerHTML = results.map(r=>
+    `<b>With the ${r.insert}</b><br>` +
+    `drawn in: ${both(r, m=>(m.drawnIn*100).toFixed(0)+'%')}<br>` +
+    `bore clearance: ${both(r, m=>fmt(m.shaft.min))} mm<br>` +
+    `shell clearance: ${both(r, m=>fmt(m.envelope.min))} mm<br>` +
+    `samples through a wall:<br>` +
+    [['glans &amp; shaft','shaft'],['crura &amp; bulbs','envelope'],
+     ['labia majora','majora'],['labia minora','minora']].map(([label,k])=>
+      `&nbsp; ${label}: ${both(r, m=>m[k].through)}`).join('<br>')
+  ).join('<br><br>');
 
-  const probs = [];
-  if (a.intake.buried > 0) probs.push(`${a.intake.buried} samples of glans/shaft through the bore wall`);
-  if (a.envelope.buried > 0) probs.push(`${a.envelope.buried} samples of crura/bulbs through the shell`);
-  if (a.drawnIn < 0.5) probs.push(`only ${(a.drawnIn*100).toFixed(0)}% of the glans and shaft is inside the bore`);
-
-  if (probs.length === 0){
-    verdict.className = 'ok';
-    verdict.textContent =
-      `Seats correctly \u2014 glans and shaft drawn into the bore ` +
-      `(${(a.drawnIn*100).toFixed(0)}%), crura and bulbs held under the shell, ` +
-      `nothing through a wall.`;
-  } else {
-    verdict.className = 'bad';
-    verdict.textContent = probs.join('; ') + '.';
-  }
+  /* One line per insert: a problem with one says nothing of the other. */
+  const rigid = results.some(r=>r.rigid.length), soft = results.some(r=>r.soft.length);
+  verdict.className = rigid ? 'bad' : soft ? 'warn' : 'ok';
+  verdict.innerHTML = results.map(r=>{
+    const line = r.rigid.length ? `does not fit \u2014 ${[...r.rigid, ...r.soft].join('; ')}.`
+      : r.soft.length ? `rigid parts clear, but ${r.soft.join('; ')}.`
+      : `Seats correctly, resting and engorged \u2014 nothing through a wall.`;
+    return `<div><b>${r.insert}:</b> ${line}</div>`;
+  }).join('');
 });
 
 /* ---------------- auto-fit ----------------
@@ -708,35 +732,36 @@ document.getElementById('t-context').addEventListener('change', e=>{ world.visib
 document.getElementById('depth').addEventListener('input', placeClitoris);
 document.getElementById('cscale').addEventListener('input', placeClitoris);
 
-/* Largest complex this cup can actually hold: binary search on scale for
-   the biggest that puts nothing through a wall while still seating the
-   glans and shaft in the bore. Worst case, so measured engorged. */
+/* Largest complex this cup can actually hold: search on scale for
+   the biggest that puts no rigid part through a wall while still seating
+   the glans and shaft in the bore. */
 document.getElementById('b-fitc').addEventListener('click', async ()=>{
   const out = document.getElementById('cfit');
   out.textContent = 'Searching…';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 
-  const was = A.SW.t;
-  C.applySwell(1);
+  /* Rigid parts only: the labia are compliant, so they do not set the
+     size. Clear with either insert, in both states. */
+  const clear = m => m.shaft.through === 0 && m.envelope.through === 0;
   const fits = k => {
     document.getElementById('cscale').value = (k*100).toFixed(1);
-    placeClitoris();
-    const m = measure();
-    return m.intake.buried === 0 && m.envelope.buried === 0 && m.drawnIn >= 0.9;
+    if (atEachState(intakeFraction).engorged < 0.9) return false;   // cheap, so first
+    return INSERTS.every(name=>{
+      const { resting, engorged } = atEachState(()=>measure(name, { labia:false }));
+      return clear(resting) && clear(engorged);
+    });
   };
 
-  let lo = 0.30, hi = 1.30;
-  if (fits(hi)) { lo = hi; }
-  else {
-    if (!fits(lo)) { lo = 0; }
-    else for (let i=0;i<9;i++){ const mid=(lo+hi)/2; if (fits(mid)) lo = mid; else hi = mid; }
-  }
+  /* Scan down from the top. "Fits" is not monotone in size - too small
+     and the complex draws out of the bore or meets the insert's mouth -
+     so bisection could settle on 30% while 111% was fine. */
+  let lo = 0;
+  for (let pc = 130; pc >= 30; pc--) if (fits(pc/100)){ lo = pc/100; break; }
 
-  C.applySwell(was);
   if (lo === 0){
     document.getElementById('cscale').value = 100; placeClitoris();
-    out.innerHTML = `<b>No size fits.</b> Even at 30% something still passes ` +
-                    `through a wall &mdash; the obstruction is shape, not size.`;
+    out.innerHTML = `<b>No size fits.</b> From 130% down to 30%, a rigid part ` +
+                    `is through a wall or under 90% is drawn in.`;
   } else {
     document.getElementById('cscale').value = (lo*100).toFixed(0);
     placeClitoris();
