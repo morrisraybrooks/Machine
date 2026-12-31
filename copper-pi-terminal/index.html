@@ -1021,7 +1021,8 @@ loadPart('Chamber.stl', M_INSERT, m => { insertCham = m; m.visible = false; });
 
 // --- the hoses, machine port to cup port ---
 // Each leaves the cup along its port and arches over to the end plate, with no
-// low point in between, so liquid in the hose runs back instead of pooling.
+// low point in between. Liquid short of the high point runs back to the cup;
+// anything past it is caught by the fluid traps.
 function hoseTo(port, portLocal, col){
   machine.updateMatrixWorld(true);
   const along = d => machine.worldToLocal(

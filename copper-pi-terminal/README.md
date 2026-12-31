@@ -247,7 +247,8 @@ which is a calculation:
 
 `CLITORAL` on the end plate runs to the insert; `SHELL` runs to the arch.
 Both hoses leave the cup along their ports and arch over to the machine with no
-low point, so liquid runs back instead of pooling.
+low point for liquid to pool in. Liquid short of the high point runs back to
+the cup; anything past it is caught by the fluid traps.
 
 The cup is stood well clear of the machine — about 167 mm — since in use it
 is on the person, not on the bench, and the gap is what the hose run has to
