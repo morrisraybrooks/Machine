@@ -203,12 +203,13 @@ function placeClitoris(){
      pinned at the bore entry and shrinks the complex back away from it */
   clit.scale.setScalar(complexScale());
   /* The bore point is given in the cup's OWN coordinates, so it has to
-     be taken through the cup's transform. Placing the complex at world
+     be taken through the cup's transform. Depth is typed in real mm, so
+     the cup's scale comes out of it first. Placing the complex at world
      (0, BORE.y, z) ignored every cup offset and tilt, and left the glans
      sitting off the bore axis. */
   cup.updateMatrixWorld(true);
   clit.position.copy(
-    new THREE.Vector3(BORE.x, BORE.y, BORE.mouthZ + depth).applyMatrix4(cup.matrixWorld)
+    new THREE.Vector3(BORE.x, BORE.y, BORE.mouthZ + depth/cupScale).applyMatrix4(cup.matrixWorld)
   );
   /* The whole complex sits in the cup's frame, so the erect body - which
      stands straight out along its own +z - already runs down the barrel.
@@ -250,6 +251,7 @@ function reportGeometry(){
     `glans <b>${m.glansWidth[0].toFixed(0)}&rarr;${m.glansWidth[1].toFixed(0)} mm</b> wide &middot; ` +
     `body <b>${m.bodyLength.toFixed(0)} mm</b> &middot; ` +
     `crus <b>${m.crusLength.toFixed(0)} mm</b>, span <b>${m.crusSpan.toFixed(0)} mm</b><br>` +
+    `cup at <b>${(cupScale*100).toFixed(0)}%</b> of the STL<br>` +
     `bulbs <b>${m.bulbLength.toFixed(0)} mm</b> long, ` +
     `<b>${m.bulbWidth[0].toFixed(0)}&rarr;${m.bulbWidth[1].toFixed(0)} mm</b> wide<br>` +
     `<small>Parametric, in mm at ${(complexScale()*100).toFixed(0)}% ` +
@@ -281,7 +283,7 @@ const PART_TOGGLES = { Shell:'t-cup', Chamber:'t-chamber', Cylinder:'t-cyl' };
 const NEEDS_CUP = ['b-fitc', 'b-fit', 'b-check'].map(id=>document.getElementById(id));
 NEEDS_CUP.forEach(b=>{ b.disabled = true; });
 
-let loaded = 0;
+let loaded = 0, loadError = '';
 files.forEach(([name,path,m])=>{
   loader.load(path, geo=>{
     geo.computeVertexNormals();
@@ -296,8 +298,8 @@ files.forEach(([name,path,m])=>{
     cup.add(mesh);
     if (++loaded === files.length) onCupReady();
   }, undefined, err=>{
-    document.getElementById('verdict').className = 'bad';
-    document.getElementById('verdict').textContent = 'Could not load ' + path;
+    loadError = 'Could not load ' + path;
+    clearVerdict();
   });
 });
 
@@ -369,6 +371,7 @@ function restoreSeated(){
   if (C.setRestStand) C.setRestStand(SEATED_POSE.restand);
   if (C.setStand)     C.setStand(SEATED_POSE.stand);
   placeCup(); placeClitoris();
+  clearResults();            // also reached when Back restores the page
 }
 document.getElementById('b-snap').addEventListener('click', restoreSeated);
 addEventListener('pageshow', restoreSeated);
@@ -382,7 +385,8 @@ const FIT_INPUTS = ['depth', 'cscale', 'restand', 'stand'];
 const NOT_FITTED = 'Not yet fitted.';
 function clearVerdict(){
   const v = document.getElementById('verdict');
-  v.className = 'wait'; v.textContent = 'Not yet checked.';
+  v.className = loadError ? 'bad' : 'wait';     // why the buttons are off
+  v.textContent = loadError || 'Not yet checked.';
   document.getElementById('detail').textContent = '';
 }
 function clearResults(){
@@ -391,7 +395,6 @@ function clearResults(){
   document.getElementById('fitout').textContent = NOT_FITTED;
 }
 FIT_INPUTS.forEach(id=> document.getElementById(id).addEventListener('input', clearResults));
-document.getElementById('b-snap').addEventListener('click', clearResults);
 document.getElementById('standoff').addEventListener('input', ()=>{
   document.getElementById('fitout').textContent = NOT_FITTED;
 });
@@ -411,6 +414,11 @@ document.getElementById('standoff').addEventListener('input', ()=>{
    or scaling the cup cannot leave a stale reference point behind. */
 
 const INSERTS = ['Cylinder', 'Chamber'];
+/* How much of the glans and shaft has to be in the bore, engorged, to call
+   it seated. One limit for the check and for both size searches, so that
+   none of them can offer a size another turns down. The seated pose
+   measures 84%. */
+const SEATED_INTAKE = 0.5;
 /* Coprime with every ring of vertices in the models (57, 65, 77, 97), so
    the samples spiral around a tube instead of running down a few lines
    of it. 7 and 11 both divide the bulbs' 77. */
@@ -562,7 +570,7 @@ function judge(insertName){
         list.push(`${label} through ${wall} (${rest} samples resting, ${full} engorged)`);
     });
   });
-  if (m.engorged.drawnIn < 0.5)
+  if (m.engorged.drawnIn < SEATED_INTAKE)
     rigid.push(`only ${(m.engorged.drawnIn*100).toFixed(0)}% of the glans and shaft is inside the bore`);
   return { insert:insertName, ...m, rigid, soft };
 }
@@ -619,9 +627,10 @@ document.getElementById('b-check').addEventListener('click', async ()=>{
      too big   - the bore draws the crura and bulbs up through the shell */
 
 /* Rigid parts only: the labia are compliant, so they do not set a size.
-   Returns the clearances if nothing goes through a wall, with either
-   insert and in both states, or null at the first thing that does. */
+   Returns the clearances if the complex is seated and nothing goes
+   through a wall, with either insert and in both states, or else null. */
 function rigidClearance(){
+  if (atState(1, intakeFraction) < SEATED_INTAKE) return null;
   let shell = Infinity, bore = Infinity;
   /* engorged first: that is the state that usually fails */
   for (const name of INSERTS) for (const state of ['engorged', 'resting']){
@@ -645,8 +654,13 @@ function cupBoxUnscaled(){
 
 function setCupScale(k){ cupScale = k; placeCup(); placeClitoris(); }
 
+/* The bore is meant to be snug, so the standoff is not asked of it, but a
+   cup that touches the glans is not a fit either. */
+const MIN_BORE_GAP = 0.5;
+
 /* The smallest cup that keeps the standoff between the shell and the
-   crura and bulbs. If no size does, the one that comes closest. */
+   crura and bulbs, and MIN_BORE_GAP in the bore. If no size does, the one
+   with the most room at its tightest point. */
 async function sizeCup(standoff, onStep){
   const was = cupScale;
   let best = null;
@@ -660,8 +674,9 @@ async function sizeCup(standoff, onStep){
       if (best) break;
       continue;
     }
-    if (!best || c.shell > best.shell) best = { ...c, scale:pc/100 };
-    if (c.shell >= standoff) break;
+    const tightest = Math.min(c.shell, c.bore), met = c.shell >= standoff && c.bore >= MIN_BORE_GAP;
+    if (met || !best || tightest > best.tightest) best = { ...c, tightest, met, scale:pc/100 };
+    if (met) break;
   }
   setCupScale(best ? best.scale : was);
   return best;
@@ -681,14 +696,15 @@ document.getElementById('b-fit').addEventListener('click', async ()=>{
   finally { panel.inert = false; }
   if (!best){
     out.innerHTML = `<b>No cup size fits.</b> From 70% to 140%, a rigid part is ` +
-                    `through a wall. The cup is unchanged.`;
+                    `through a wall or under ${SEATED_INTAKE*100}% is drawn in. The cup is unchanged.`;
     return;
   }
   const k = best.scale;
   const outer = cupBoxUnscaled().getSize(new THREE.Vector3()).multiplyScalar(k);
   out.innerHTML =
-    (best.shell >= standoff ? '' :
-      `<b>No size gives a ${standoff} mm standoff.</b> This is the closest.<br>`) +
+    (best.met ? '' :
+      `<b>No size gives a ${standoff} mm standoff and ${MIN_BORE_GAP} mm in the bore.</b> ` +
+      `This one has the most room at its tightest point.<br>`) +
     `Cup size <b>${(k*100).toFixed(0)}%</b> of the STL<br>` +
     `Outside <b>${outer.x.toFixed(0)} &times; ${outer.y.toFixed(0)} ` +
     `&times; ${outer.z.toFixed(0)} mm</b><br>` +
@@ -753,11 +769,6 @@ addEventListener('pageshow', resetToFlaccid);
 document.getElementById('depth').addEventListener('input', placeClitoris);
 document.getElementById('cscale').addEventListener('input', placeClitoris);
 
-/* How much of the glans and shaft has to be in the bore, engorged, to call
-   it seated. The seated pose measures 84%. (It used to read 90%, off a box
-   that a tilted cup made too big, and the limit was 90% to match.) */
-const SEATED_INTAKE = 0.84;
-
 /* Largest complex this cup can actually hold: search on scale for
    the biggest that puts no rigid part through a wall while still seating
    the glans and shaft in the bore. */
@@ -767,21 +778,24 @@ document.getElementById('b-fitc').addEventListener('click', async ()=>{
   out.textContent = 'Searching…';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 
+  const field = document.getElementById('cscale'), typed = field.value;
   const fits = k => {
     document.getElementById('cscale').value = (k*100).toFixed(1);
-    return atState(1, intakeFraction) >= SEATED_INTAKE && !!rigidClearance();
+    const c = rigidClearance();
+    return !!c && c.bore >= MIN_BORE_GAP;
   };
 
   /* Scan down from the top. "Fits" is not monotone in size - too small
      and the complex draws out of the bore or meets the insert's mouth -
      so bisection could settle on 30% while 111% was fine. */
   let lo = 0;
-  for (let pc = 130; pc >= 30; pc--) if (fits(pc/100)){ lo = pc/100; break; }
+  for (let pc = 150; pc >= 30; pc--) if (fits(pc/100)){ lo = pc/100; break; }
 
   if (lo === 0){
-    document.getElementById('cscale').value = 100; placeClitoris();
-    out.innerHTML = `<b>No size fits.</b> From 130% down to 30%, a rigid part ` +
-                    `is through a wall or under ${SEATED_INTAKE*100}% is drawn in.`;
+    field.value = typed; placeClitoris();
+    out.innerHTML = `<b>No size fits.</b> From 150% down to 30%, a rigid part ` +
+                    `is through a wall, under ${MIN_BORE_GAP} mm from the bore, or ` +
+                    `under ${SEATED_INTAKE*100}% is drawn in.`;
   } else {
     document.getElementById('cscale').value = (lo*100).toFixed(0);
     placeClitoris();

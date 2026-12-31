@@ -1029,8 +1029,8 @@ function loadPart(file, mat, onDone){
 }
 let insertCyl = null, insertCham = null;
 loadPart('Shell.stl', M_SHELL);
-loadPart('Cylinder.stl', M_INSERT, m => { insertCyl = m; });
-loadPart('Chamber.stl', M_INSERT, m => { insertCham = m; m.visible = false; });
+loadPart('Cylinder.stl', M_INSERT, m => { insertCyl = m; m.visible = !corona; });
+loadPart('Chamber.stl', M_INSERT, m => { insertCham = m; m.visible = corona; });
 
 // --- the two hoses, machine port to cup port ---
 // Upper machine port (CLITORAL) runs to the insert; lower (SHELL) to the arch.
