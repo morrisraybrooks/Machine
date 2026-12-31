@@ -394,9 +394,10 @@ addEventListener('pageshow', restoreSeated);
    or scaling the cup cannot leave a stale reference point behind. */
 
 const INSERTS = ['Cylinder', 'Chamber'];
-/* Coprime with the vertices per ring (65, 97, ...), so the samples
-   spiral around a tube instead of running down a few lines of it. */
-const SAMPLE_STEP = 7;
+/* Coprime with every ring of vertices in the models (57, 65, 77, 97), so
+   the samples spiral around a tube instead of running down a few lines
+   of it. 7 and 11 both divide the bulbs' 77. */
+const SAMPLE_STEP = 8;
 const RIM_Z = -1.75;        // the shell's rim, the face that meets the body
 
 /* tissue vertices, in cup coordinates */
