@@ -395,6 +395,7 @@ rear.add(cyl);
 // inlet, the switch and the video/data ports. Every socket body sits INSIDE
 // the bay with only its opening at the outer face, the way a real panel works.
 const endPlate = new THREE.Group();
+const panelWires = new THREE.Group();   // its leads, so the Wiring button can hide them
 {
   const EX = -108, T = 2.5;
   const OUT = EX - T/2;              // outer face of the plate
@@ -466,12 +467,13 @@ const endPlate = new THREE.Group();
 
   // leads off the back of the panel into the bay
   const pwr = wire([[IN+14, 30, 22],[IN+30, 10, 30],[IN+44, -20, 20]], 0xd93b3b, 1.4);
-  endPlate.add(pwr);
+  panelWires.add(pwr);
   const pwrN = wire([[IN+14, 26, 24],[IN+32, 6, 34],[IN+46, -24, 24]], 0x1a1a1a, 1.4);
-  endPlate.add(pwrN);
+  panelWires.add(pwrN);
   const swLead = wire([[IN+16, 30, 56],[IN+34, 16, 50],[IN+48, -6, 38]], 0xe07820, 1.4);
-  endPlate.add(swLead);
+  panelWires.add(swLead);
 }
+endPlate.add(panelWires);
 rear.add(endPlate);
 
 // small printed label plate, text drawn to a canvas texture
@@ -767,7 +769,6 @@ machine.add(spine);
 // photographs, so it is deliberately NOT modelled rather than guessed.
 
 // ================= wiring =================
-const wires = new THREE.Group(); machine.add(wires);
 function wire(points, color, r=1.5){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
   const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, r, 8, false),
@@ -836,7 +837,7 @@ function label(text, pos, parent){
   Object.assign(el.style,{font:'600 17px ui-sans-serif,system-ui,sans-serif', color:'#ffe6c6',
     background:'rgba(24,18,28,.84)', border:'1px solid #b87333', padding:'5px 10px',
     borderRadius:'8px', whiteSpace:'nowrap', transform:'translate(-50%,-50%)'});
-  const o = new CSS2DObject(el); o.position.set(...pos); (parent||scene).add(o); return o;
+  const o = new CSS2DObject(el); o.position.set(...pos); (parent||machine).add(o); return o;
 }
 const labels = [
   label('7" touchscreen',      [0, -92, 26], front),
@@ -861,7 +862,7 @@ const labels = [
   label('vacuum in: outer shell', [172, 20, 74], rear),
   label('vacuum pump, strapped down', [42, -58, 34], rear),
   label('rotary pulse valve (proposed)', [-10, -62, 62], rear),
-  label('power lead',          [30, 4, -250]),
+  label('power lead',          [-70, 6, 34], rear),
 ];
 labels.forEach(l=>l.visible = false);
 
@@ -1298,9 +1299,9 @@ let spin = true, exploded = false;
 const $ = id => document.getElementById(id);
 const toggle = (btn,get,set)=>{ btn.onclick = ()=>{ set(!get()); btn.setAttribute('aria-pressed', String(get())); }; };
 toggle($('bSpin'), ()=>spin, v=>spin=v);
-toggle($('bWire'), ()=>wires.visible, v=>{ wires.visible = v; bayWires.visible = v; });
+toggle($('bWire'), ()=>bayWires.visible, v=>[bayWires, ribbonW, panelWires].forEach(g=>g.visible = v));
 toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
-toggle($('bValve'), ()=>valve.visible, v=>{ valve.visible = v; valveHose.visible = v; });
+toggle($('bValve'), ()=>valve.visible, v=>valve.visible = v);
 let hatchOpen = true, corona = false;
 toggle($('bCup'), ()=>cupRig.visible, v=>{ cupRig.visible = v; cupHoses.visible = v; });
 toggle($('bChair'), ()=>chairRig.visible, v=>chairRig.visible = v);

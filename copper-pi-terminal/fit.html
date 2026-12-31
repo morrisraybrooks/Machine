@@ -25,6 +25,7 @@
   button{flex:1;font-size:17px;font-weight:600;padding:10px 6px;border:1.5px solid #9eacb6;
          border-radius:9px;background:#fff;color:#1d2830;cursor:pointer}
   button.on{background:#1d2830;border-color:#1d2830;color:#fff}
+  button:disabled{opacity:.45;cursor:default}
   button.go{background:#1d5c8a;border-color:#1d5c8a;color:#fff;width:100%;margin-top:10px}
   .sw{display:inline-block;width:15px;height:15px;border-radius:4px;
       vertical-align:-2px;margin-right:8px;border:1px solid rgba(0,0,0,.25)}
@@ -90,7 +91,7 @@
 
   <h3>Fit cup to complex</h3>
   <label>Standoff <input type="number" id="standoff" value="3" min="0" max="20" step="1"> mm</label>
-  <button class="go" id="b-fit">Size &amp; align cup to complex</button>
+  <button class="go" id="b-fit">Size cup to complex</button>
   <div class="num" id="fitout">Not yet fitted.</div>
 
   <h3>Interference</h3>
@@ -193,8 +194,10 @@ const Vu = buildVulva();
 clit.add(Vu.group);
 
 /* Bore, measured from Cylinder.stl: axis at x=0, y=93, running along +z.
-   Mouth at z = 8.25 (r = 15), narrowing to r = 10 by z = 50, domed by z = 70. */
-const BORE = { x:0, y:93, mouthZ:8.25, rMouth:15, rWaist:10, domeZ:60 };
+   Mouth at z = 8.25, dome by z = 70. The radii are of the OPENING, not of
+   the outside: 11.8 just inside the mouth, 10.0 from z = 12 up. The wall
+   is 2.7 thick, which is where an outside radius of 15 comes from. */
+const BORE = { x:0, y:93, mouthZ:8.25, rMouth:11.8, rWaist:10, domeZ:60 };
 
 function complexScale(){
   return clamp((parseFloat(document.getElementById('cscale').value) || 100)/100, 0.3, 1.5);
@@ -229,7 +232,9 @@ function placeClitoris(){
     const centre = new THREE.Vector3().setFromMatrixPosition(glansMesh.matrixWorld);
     const inCup = centre.clone().applyMatrix4(
       new THREE.Matrix4().copy(cup.matrixWorld).invert());
-    const offCup = new THREE.Vector3(inCup.x - BORE.x, inCup.y - BORE.y, 0);
+    /* inCup is in the cup's own units, so its scale has to go back in */
+    const offCup = new THREE.Vector3(inCup.x - BORE.x, inCup.y - BORE.y, 0)
+      .multiplyScalar(cupScale);
     const offWorld = offCup.applyMatrix4(
       new THREE.Matrix4().extractRotation(cup.matrixWorld));
     clit.position.sub(offWorld);
@@ -276,6 +281,12 @@ const files = [['Shell','cup/Shell.stl',matShell],
                ['Chamber','cup/Chamber.stl',matChamber],
                ['Cylinder','cup/Cylinder.stl',matCyl]];
 
+const PART_TOGGLES = { Shell:'t-cup', Chamber:'t-chamber', Cylinder:'t-cyl' };
+/* These all measure the cup, so they wait for all three files. If one
+   fails to load they stay off. */
+const NEEDS_CUP = ['b-fitc', 'b-fit', 'b-check'].map(id=>document.getElementById(id));
+NEEDS_CUP.forEach(b=>{ b.disabled = true; });
+
 let loaded = 0;
 files.forEach(([name,path,m])=>{
   loader.load(path, geo=>{
@@ -285,6 +296,8 @@ files.forEach(([name,path,m])=>{
     /* STL axes already match the anatomy: x lateral, y body axis,
        z depth out of the body. Confirmed from the part bounds —
        Chamber sits at high y (superior) and high z (proud of the shell). */
+    /* The checkbox may have been changed while the file was loading. */
+    mesh.visible = document.getElementById(PART_TOGGLES[name]).checked;
     cupParts[name] = mesh;
     cup.add(mesh);
     if (++loaded === files.length) onCupReady();
@@ -304,6 +317,7 @@ function onCupReady(){
      onto the measured bore instead. Offsets below nudge the cup from there. */
   cupOffset.set(0,0,0);
   placeCup();
+  NEEDS_CUP.forEach(b=>{ b.disabled = false; });
 }
 
 /* default registration: chamber mouth centred on the glans */
@@ -491,11 +505,11 @@ function measureGroup(meshes, insert, { inBore=false, underShell=false, clearTo=
 function intakeFraction(){
   const bore = cupParts.Cylinder;
   if (!bore) return 0;
-  bore.updateWorldMatrix(true, false);
+  /* In the cup's own coordinates. A world-aligned box round a tilted
+     tube is bigger than the tube, and counted tissue outside it. */
   if (!bore.geometry.boundingBox) bore.geometry.computeBoundingBox();
-  const box = bore.geometry.boundingBox.clone().applyMatrix4(bore.matrixWorld);
-  const pts = sampleTissue(C.parts.glansShaft).map(p=>p.applyMatrix4(bore.matrixWorld));
-  return pts.length ? pts.filter(p=>box.containsPoint(p)).length/pts.length : 0;
+  const pts = sampleTissue(C.parts.glansShaft);
+  return pts.length ? pts.filter(p=>bore.geometry.boundingBox.containsPoint(p)).length/pts.length : 0;
 }
 
 /* everything, in the pose and swell it is in now, with one insert fitted */
@@ -520,15 +534,13 @@ function measure(insertName, { labia=true } = {}){
    CURRENT position, so the alignment belongs to the state it last ran
    in. Blending the swell without re-placing measured the engorged shape
    through the resting alignment. */
-function atEachState(fn){
+function atState(t, fn){
   const was = A.SW.t;
-  const at = t => { C.applySwell(t); Vu.applySwell(t); placeClitoris(); };
-  try {
-    at(0); const resting = fn();
-    at(1); const engorged = fn();
-    return { resting, engorged };
-  } finally { at(was); A.SW.shown = was; }
+  const at = v => { C.applySwell(v); Vu.applySwell(v); placeClitoris(); };
+  try { at(t); return fn(); }
+  finally { at(was); A.SW.shown = was; }
 }
+const atEachState = fn => ({ resting:atState(0, fn), engorged:atState(1, fn) });
 
 /* Both states count. The rigid parts and the labia are kept apart: a
    rigid part through a wall means the cup does not fit, while labia are
@@ -593,34 +605,32 @@ document.getElementById('b-check').addEventListener('click', async ()=>{
   }).join('');
 });
 
-/* ---------------- auto-fit ----------------
-   The cup's inner surface is meant to hold the WHOLE complex, so the
-   shell is an envelope. Two constraints, and they can disagree:
-     1. the bore must sit on the glans
-     2. the cavity must enclose the crura and bulbs with a standoff
-   Fit both, then report how far apart they pull. */
+/* ---------------- size the cup to the complex ----------------
+   The complex is registered to the bore, so the cup is always lined up
+   with the glans and size is the only thing to find. Every size is put
+   through the same test as "Check fit", because the cup's outside
+   dimensions say nothing about the room inside it.
+     too small - the glans and shaft go through the bore wall
+     too big   - the bore draws the crura and bulbs up through the shell */
 
-function complexBox(state){
-  const was = A.SW.t;
-  C.applySwell(state); clit.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  const v = new THREE.Vector3();
-  C.tissue.forEach(mesh=>{
-    mesh.updateMatrixWorld(true);
-    const pos = mesh.geometry.attributes.position;
-    for (let i=0;i<pos.count;i++){
-      v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
-      box.expandByPoint(v);
-    }
-  });
-  C.applySwell(was); clit.updateMatrixWorld(true);
-  return box;
+/* Rigid parts only: the labia are compliant, so they do not set a size.
+   Returns the clearances if nothing goes through a wall, with either
+   insert and in both states, or null at the first thing that does. */
+function rigidClearance(){
+  let shell = Infinity, bore = Infinity;
+  /* engorged first: that is the state that usually fails */
+  for (const name of INSERTS) for (const state of ['engorged', 'resting']){
+    const m = atState(state === 'engorged' ? 1 : 0, ()=>measure(name, { labia:false }));
+    if (m.shaft.through || m.envelope.through) return null;
+    shell = Math.min(shell, m.envelope.min);
+    bore  = Math.min(bore,  m.shaft.min);
+  }
+  return { shell, bore };
 }
 
 function cupBoxUnscaled(){
   const box = new THREE.Box3();
   [cupParts.Shell, cupParts.Chamber, cupParts.Cylinder].forEach(m=>{
-    if (!m) return;
     const g = m.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
     box.union(g.boundingBox);
@@ -628,54 +638,58 @@ function cupBoxUnscaled(){
   return box;
 }
 
-function autoFit(){
-  const standoff = parseFloat(document.getElementById('standoff').value) || 3;
-  const target = complexBox(1);                   // worst case: engorged
-  const tSize = target.getSize(new THREE.Vector3());
-  const tMid  = target.getCenter(new THREE.Vector3());
+function setCupScale(k){ cupScale = k; placeCup(); placeClitoris(); }
 
-  const cb = cupBoxUnscaled();
-  const cSize = cb.getSize(new THREE.Vector3());
-  const cMid  = cb.getCenter(new THREE.Vector3());
-
-  /* smallest uniform scale whose cavity still clears the complex */
-  cupScale = Math.max(
-    (tSize.x + 2*standoff) / cSize.x,
-    (tSize.y + 2*standoff) / cSize.y,
-    (tSize.z + 2*standoff) / cSize.z
-  );
-
-  /* register: centre the scaled cup on the complex */
-  cupOffset.set(tMid.x - cMid.x*cupScale,
-                tMid.y - cMid.y*cupScale,
-                tMid.z - cMid.z*cupScale);
-['cupY','cupZ','cupP'].forEach(id=> document.getElementById(id).value = 0);
-  placeCup();
-
-  /* where did the bore end up, relative to the glans it should be on? */
-  const boreWorld = new THREE.Vector3(BORE.x, BORE.y, BORE.mouthZ)
-      .multiplyScalar(cupScale).add(cupOffset);
-  const glansWorld = new THREE.Vector3().setFromMatrixPosition(clit.matrixWorld);
-  const dBore = boreWorld.clone().sub(glansWorld);
-
-  /* where the bore would have to be, in the STL's own coordinates */
-  const wantBore = glansWorld.clone().sub(cupOffset).divideScalar(cupScale);
-
-  const newOuter = cSize.clone().multiplyScalar(cupScale);
-  document.getElementById('fitout').innerHTML =
-    `Scale <b>&times;${cupScale.toFixed(3)}</b> ` +
-    `(${cupScale < 1 ? (100-cupScale*100).toFixed(0)+'% smaller' : (cupScale*100-100).toFixed(0)+'% bigger'})<br>` +
-    `Cup becomes <b>${newOuter.x.toFixed(0)} &times; ${newOuter.y.toFixed(0)} ` +
-    `&times; ${newOuter.z.toFixed(0)} mm</b><br>` +
-    `Bore &oslash; <b>${(BORE.rMouth*2*cupScale).toFixed(1)} mm</b> at the mouth<br>` +
-    `Bore misses the glans by <b>${dBore.length().toFixed(1)} mm</b> ` +
-    `<small>(y ${dBore.y.toFixed(1)}, z ${dBore.z.toFixed(1)})</small><br>` +
-    `<small>To put the bore on the glans, move the Cylinder in the STL to ` +
-    `x <b>${wantBore.x.toFixed(1)}</b>, y <b>${wantBore.y.toFixed(1)}</b>, ` +
-    `z <b>${wantBore.z.toFixed(1)}</b> &mdash; it is at 0, 93.0, 8.3 now ` +
-    `(&Delta;y <b>${(wantBore.y-BORE.y).toFixed(1)} mm</b>).</small>`;
+/* The smallest cup that keeps the standoff between the shell and the
+   crura and bulbs. If no size does, the one that comes closest. */
+async function sizeCup(standoff, onStep){
+  const was = cupScale;
+  let best = null;
+  for (let pc = 70; pc <= 140; pc++){
+    onStep(pc);
+    await new Promise(r=>setTimeout(r));       // let the page draw and respond
+    setCupScale(pc/100);
+    const c = rigidClearance();
+    if (!c){
+      /* The sizes that fit are one run: too small below it, too big above. */
+      if (best) break;
+      continue;
+    }
+    if (!best || c.shell > best.shell) best = { ...c, scale:pc/100 };
+    if (c.shell >= standoff) break;
+  }
+  setCupScale(best ? best.scale : was);
+  return best;
 }
-document.getElementById('b-fit').addEventListener('click', autoFit);
+
+document.getElementById('b-fit').addEventListener('click', async ()=>{
+  const out = document.getElementById('fitout');
+  const typed = parseFloat(document.getElementById('standoff').value);
+  const standoff = Number.isFinite(typed) ? Math.max(0, typed) : 3;   // 0 is a real answer
+  NEEDS_CUP.forEach(b=>{ b.disabled = true; });
+  let best;
+  try { best = await sizeCup(standoff, pc=>{ out.textContent = `Searching\u2026 ${pc}%`; }); }
+  finally { NEEDS_CUP.forEach(b=>{ b.disabled = false; }); }
+  if (!best){
+    out.innerHTML = `<b>No cup size fits.</b> From 70% to 140%, a rigid part is ` +
+                    `through a wall. The cup is unchanged.`;
+    return;
+  }
+  const k = best.scale;
+  const outer = cupBoxUnscaled().getSize(new THREE.Vector3()).multiplyScalar(k);
+  out.innerHTML =
+    (best.shell >= standoff ? '' :
+      `<b>No size gives a ${standoff} mm standoff.</b> This is the closest.<br>`) +
+    `Cup size <b>${(k*100).toFixed(0)}%</b> of the STL<br>` +
+    `Outside <b>${outer.x.toFixed(0)} &times; ${outer.y.toFixed(0)} ` +
+    `&times; ${outer.z.toFixed(0)} mm</b><br>` +
+    `Bore opening &oslash; <b>${(BORE.rMouth*2*k).toFixed(1)} mm</b> at the mouth, ` +
+    `<b>${(BORE.rWaist*2*k).toFixed(1)} mm</b> above it<br>` +
+    `Closest to the shell <b>${best.shell.toFixed(1)} mm</b>, ` +
+    `to the bore wall <b>${best.bore.toFixed(1)} mm</b><br>` +
+    `<small>Glans, shaft, crura and bulbs only, resting and engorged. ` +
+    `The labia are not counted here.</small>`;
+});
 
 /* ---------------- clipping, for the cut-away ---------------- */
 const clipPlane = new THREE.Plane(new THREE.Vector3(1,0,0), 0);
@@ -700,8 +714,7 @@ bind('t-minora', ()=>Vu.groups.minora);
 A.groups.muscle.visible = false;
 A.groups.vessels.visible = false;
 A.groups.tracts.visible = true;
-['t-cup','t-chamber','t-cyl'].forEach((id,i)=>{
-  const name = ['Shell','Chamber','Cylinder'][i];
+Object.entries(PART_TOGGLES).forEach(([name,id])=>{
   document.getElementById(id).addEventListener('change', e=>{
     if (cupParts[name]) cupParts[name].visible = e.target.checked;
   });
@@ -717,6 +730,7 @@ function setSwell(v, moveSlider = true){
   pct.innerHTML = `<b>${Math.round(A.SW.t*100)}\u2009%</b> engorged`;
   C.applySwell(A.SW.t);
   Vu.applySwell(A.SW.t);
+  placeClitoris();          // the glans moves as it swells, so put it back on the bore axis
   bBefore.classList.toggle('on', A.SW.t < 0.02);
   bAfter.classList.toggle('on', A.SW.t > 0.98);
 }
@@ -733,6 +747,11 @@ document.getElementById('t-context').addEventListener('change', e=>{ world.visib
 document.getElementById('depth').addEventListener('input', placeClitoris);
 document.getElementById('cscale').addEventListener('input', placeClitoris);
 
+/* How much of the glans and shaft has to be in the bore, engorged, to call
+   it seated. The seated pose measures 84%. (It used to read 90%, off a box
+   that a tilted cup made too big, and the limit was 90% to match.) */
+const SEATED_INTAKE = 0.84;
+
 /* Largest complex this cup can actually hold: search on scale for
    the biggest that puts no rigid part through a wall while still seating
    the glans and shaft in the bore. */
@@ -741,16 +760,9 @@ document.getElementById('b-fitc').addEventListener('click', async ()=>{
   out.textContent = 'Searching…';
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 
-  /* Rigid parts only: the labia are compliant, so they do not set the
-     size. Clear with either insert, in both states. */
-  const clear = m => m.shaft.through === 0 && m.envelope.through === 0;
   const fits = k => {
     document.getElementById('cscale').value = (k*100).toFixed(1);
-    if (atEachState(intakeFraction).engorged < 0.9) return false;   // cheap, so first
-    return INSERTS.every(name=>{
-      const { resting, engorged } = atEachState(()=>measure(name, { labia:false }));
-      return clear(resting) && clear(engorged);
-    });
+    return atState(1, intakeFraction) >= SEATED_INTAKE && !!rigidClearance();
   };
 
   /* Scan down from the top. "Fits" is not monotone in size - too small
@@ -762,7 +774,7 @@ document.getElementById('b-fitc').addEventListener('click', async ()=>{
   if (lo === 0){
     document.getElementById('cscale').value = 100; placeClitoris();
     out.innerHTML = `<b>No size fits.</b> From 130% down to 30%, a rigid part ` +
-                    `is through a wall or under 90% is drawn in.`;
+                    `is through a wall or under ${SEATED_INTAKE*100}% is drawn in.`;
   } else {
     document.getElementById('cscale').value = (lo*100).toFixed(0);
     placeClitoris();
