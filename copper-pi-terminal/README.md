@@ -8,7 +8,14 @@ just structure: it is sealed and holds the vacuum. The pump feeds it
 through a brass tee let into the pipe, so the whole frame is the
 reservoir.
 
-Open `index.html` in a browser. No build step, no install.
+Run `python3 serve.py` in this folder, then open one of these. No build step,
+no install. Opened as plain files the pages cannot load the cup or the models.
+
+| Page | What it is |
+|---|---|
+| <http://127.0.0.1:8777/index.html> | The terminal, the cup and the set-up |
+| <http://127.0.0.1:8777/fit.html> | The cup fit check |
+| <http://127.0.0.1:8777/anatomy.html> | The anatomy model |
 
 ## Controls
 
@@ -195,7 +202,8 @@ The cup this machine drives, from
 [VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design).
 
 **Loaded from the real STLs, not redrawn here.** `cup/Shell.stl`,
-`cup/Cylinder.stl` and `cup/Chamber.stl` are copies of that repo's exports,
+`cup/Cylinder.stl` and `cup/Chamber.stl` are built from that repo's script,
+in a version with real ports and round leg ends that is not in the repo yet,
 so what you see is the printed geometry, not my approximation of it. They are
 already in millimetres and share one origin with each other, so they need no
 scaling — only Z-up turned into Y-up for three.js.
@@ -205,31 +213,47 @@ scaling — only Z-up turned into Y-up for three.js.
 | `Cup` | Show or hide the cup and its two hoses |
 | `Corona insert` | Swap the plain cylinder for the corona chamber |
 
-### The two ports are mine, and they are a proposal
+### The two ports
 
-This is the part to be careful about. The cup's own `PORTS.md` says plainly:
+The bosses and holes are part of the printed cup. Only the bought fittings and
+the hoses are drawn on top of the STLs.
 
-> Both vacuum zones need a port and a hose. **Neither is modelled.** … the
-> shell and the inserts are sealed solids with no way to draw air out of
-> either zone.
+![The cup with its ports and round leg ends, corona insert fitted](renders/16-cup-ports.png)
 
-So the two barbs on the cup in this model are **not** a record of the part.
-I put them where that file says they should go — leg-zone port high on the
-outer flank of the arch, clitoral port out of the insert's dome — and I
-snapped both to points read out of the STL surfaces rather than estimated
-(the shell's outer flank reaches x = −29.6 at y 81, z 34; the insert's dome
-is about 10 mm in radius at z 66).
+The older renders at the top of this page still show the earlier cup.
 
-`PORTS.md` also lists three ways to port the clitoral zone, each with a cost,
-and warns that the seal should be fixed before any port is placed. None of
-that is settled here.
+| | Clitoral port | Leg-zone port |
+|---|---|---|
+| Where | Top of the insert, on the axis it turns about | Shoulder of the arch, square to the roof |
+| STL point (mm) | 0, 93, 70 on the cylinder; 0, 93, 84 on the chamber | −32, 84, 33.3 |
+| Bore | 3 mm, straight through the 6 mm dome | 3 mm, straight through the 3.5 mm roof |
+| Boss | 14 mm across, 4 mm tall | 14 mm across, 6.5 mm tall |
+| Fitting | Female Luer, 1/4-28 thread | Same, in a different colour |
+
+The clitoral port is on the insert's own axis, so turning the insert only
+twists the hose. Each insert carries its own port, and `Corona insert` swaps
+the port and hose along with the part. The fitting outlines are estimates.
+
+Each insert drops into a round hub in the shell from above, and one AS568-120
+O-ring seals it. None of this has been printed or pressure tested yet.
+
+**There is no hand-operated vent or relief valve.** The cup's safety notes say
+it cannot go into service without them, so use it for test prints and bench
+tests only, not on a person.
+
+### The leg ends
+
+Both legs sweep out into a round bulb. The earlier shell pinched each leg end
+to a point, which left a 5 mm nick in the sealing rim and almost no wall there.
+The end wall is now at least 3.5 mm. The narrowest gap between the legs is
+15.2 mm.
 
 ### Hose routing
 
 `CLITORAL` on the end plate runs to the insert; `SHELL` runs to the arch.
-The two cross in mid-air because the ports' left-to-right order on the plate
-is the opposite of the barbs' order on the cup. That is cosmetic, not a
-plumbing error.
+Both hoses leave the cup along their ports and arch over to the machine with no
+low point for liquid to pool in. Liquid short of the high point runs back to
+the cup; anything past it is caught by the fluid traps.
 
 The cup is stood well clear of the machine — about 167 mm — since in use it
 is on the person, not on the bench, and the gap is what the hose run has to
@@ -269,9 +293,10 @@ the only part in the bay that gets warm.
 ## Fluid traps — keeping body fluid out of the pump
 
 The cup this machine drives ([VacuumCup_Design](https://github.com/morrisraybrooks/VacuumCup_Design))
-drains most fluid down the open channel between its legs. But over a long
-run, liquid will still be carried up the lines, and liquid reaching a
-diaphragm pump wrecks it.
+drains most fluid down the open channel between its legs, and the tissue
+under the cup and the cylinder produces little. The traps are there for
+accidents: squirting, semen or other body fluid getting into the vacuum
+lines while the machine runs. Liquid reaching a diaphragm pump wrecks it.
 
 **Yes, there is a standard part for this.** The cup's own `PORTS.md` already
 calls for it: *"inline hydrophobic filter or PTFE vented disk at both ports"*.
@@ -303,7 +328,9 @@ make room.
 
 ### Still to decide
 
-- Pot volume. Not sized here — that depends on how long a session runs.
+- Pot volume. It has to hold the largest single burst that could get into a
+  line, not a slow build-up. As drawn a pot is 26 mm across and 40 mm tall,
+  about 21 ml brim-full, and the float ball takes up part of that.
 - Whether the pots should be removable for emptying and cleaning without
   taking the machine apart. They almost certainly should be.
 - A drain or level mark.

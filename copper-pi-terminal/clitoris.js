@@ -132,11 +132,16 @@ function surfDist2(t, a, rr, s, length){
  * Purely additive - veins stand proud, they do not cut in - so the
  * amplitude is kept small and its effect on the fit is checked.
  */
-function vessels(radiusAt, length, amp, cell, seed = 29){
+function vessels(radiusAt, length, amp, cell, seed = 29, web = null){
   /* Nearly a full cell of jitter. At the lobes' gentle 0.45 the cell
      rows stayed legible and the web came out banded, like rings round
      the limb, instead of wandering. */
-  const seeds = scatter(radiusAt, length, cell, seed, 0.95);
+  /* The NUMBER of cells follows the girth and length they are sown on, so
+     two builds of one part have to be sown on the same ones. `web` is
+     that shared shape; without it the resting and engorged builds get
+     different vessels, and the colour, baked once, matches only one. */
+  const seeds = scatter(web ? web.radiusAt : radiusAt, web ? web.length : length,
+                        cell, seed, 0.95);
   /* A cord must be THIN next to its cell, or the raised strips meet and
      the surface reads as cracked mud rather than vessels on tissue. */
   const w = cell * 0.085;                // half-width of a cord, in mm
@@ -455,12 +460,14 @@ export function buildClitoris(materials){
        otherwise a single lobe spans the whole shaft. */
     const mk = st => {
       const pts  = st ? d.pathErect : d.path;
-      const prof = t => lerp(d.r[st][0], d.r[st][1], t);
-      const len  = (() => { let L = 0; for (let i = 1; i < pts.length; i++)
+      const profOf = s => t => lerp(d.r[s][0], d.r[s][1], t);
+      const lenOf  = pts => { let L = 0; for (let i = 1; i < pts.length; i++)
         L += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1],
-                        pts[i][2]-pts[i-1][2]); return L; })();
+                        pts[i][2]-pts[i-1][2]); return L; };
+      const prof = profOf(st), len = lenOf(pts);
       const lob  = mulberry(prof, len, st ? 0.55 : 0.42, 3.2, 23);
-      const vas  = vessels(prof, len, st ? 0.34 : 0.26, 4.8, 37);
+      const vas  = vessels(prof, len, st ? 0.34 : 0.26, 4.8, 37,
+                             { radiusAt:profOf(0), length:lenOf(d.path) });
       const grv  = groove(st ? 1.7 : 1.2, 0.46, BODY_GROOVE_PHASE);
       return tubeGeo(pts, prof, 130, 56,
         (t, a) => lob(t, a) + vas(t, a).d + grv(t, a),
@@ -496,7 +503,8 @@ export function buildClitoris(materials){
          truer anyway. Engorgement fills the vessels that are there; it
          does not lay down new ones. */
       const lob  = mulberry(prof, len, st ? 0.70 : 0.55, 4.2, 17);
-      const vas  = vessels(prof, len, st ? 0.46 : 0.34, 6.4, 29);
+      const vas  = vessels(prof, len, st ? 0.46 : 0.34, 6.4, 29,
+                             { radiusAt:t => lerp(d.r[0][0], d.r[0][1], t), length:len });
       return tubeGeo(path, prof, 190, 64,
         (t, a) => lob(t, a) + vas(t, a).d,
         (t, a, out) => cordTint(vas(t, a), out));

@@ -38,7 +38,7 @@ export const VDIMS = {
        in to the midline; a little overlap there is right, because
        what they do at the commissures is press together. */
     path:[[2.4,28,-29],[17,12,-25],[26,-6,-23],[27,-25,-23],
-          [25,-45,-25],[16,-65,-30],[2,-84,-37]],
+          [25,-45,-25],[16,-65,-32],[2,-84,-37]],
     width:[8,17,6], thick:[6,11.5,4.5],   // [front, middle, back]
     swell:1.10
   },
@@ -98,10 +98,22 @@ export const VDIMS = {
      * through the mouth and down to the perineum. The prepuce is its
      * first third. One surface, nothing to interpenetrate.
      */
-    path:[[0.0,27.4,18],[3.5,28.2,14],[6.0,27.0,6],[7.0,22.5,-2],
-          [7.2,19.0,-10],[7.3,17.5,-15],[8.6,14.0,-19],[12.3,2.0,-28],
-          [12.4,-18.0,-30],[10.2,-36.0,-30],[5.6,-52.0,-31]],
-    width:[6.5,6.0,4.0], thick:[2.2,2.65,1.6],
+    /* TWO PATHS, because the hood does not stay put. At rest it covers
+       the glans, whose tip is near z 8. As the glans fills it pushes out
+       through the hood, which is left round the shaft behind it - and
+       there is nowhere else for it to go: the engorged glans comes to
+       within 1.3 mm of the bore wall. Only the stations inside the cup
+       differ. Both are written round the engorged axis; atAxis() moves
+       them to where the bore is in each state. */
+    path:[[0.0,28.3,3],[3.4,27.5,1.5],[6.3,24.9,-2],[7.4,21.5,-6.5],
+          [7.4,19.3,-11],[7.4,17.8,-15],[8.4,14.0,-19],[12.3,2.0,-30.5],
+          [12.4,-18.0,-33],[10.2,-36.0,-31.5],[5.6,-52.0,-31]],
+    pathFull:[[0.0,28.3,-4],[3.4,27.5,-5],[6.3,24.9,-7],[7.4,21.5,-9.5],
+          [7.4,19.3,-12],[7.4,17.8,-15],[8.4,14.0,-19],[12.3,2.0,-30.5],
+          [12.4,-18.0,-33],[10.2,-36.0,-31.5],[5.6,-52.0,-31]],
+    /* Thin where it is squeezed between the shaft and the wall, full
+       thickness once it is clear of the mouth. [in the bore, outside] */
+    width:[6.5,6.0,4.0], thick:[2.2,2.65,1.6], thickInBore:1.1,
     ruffle:0.44,                 // the BASE amplitude; it is modulated
     /* NO bodily swell. Swell here is a uniform scale about the complex
        ORIGIN, which lies 20.8 mm below the bore axis, so scaling by
@@ -285,7 +297,7 @@ function foldSection(width, thick, ruffle, phase, seed = 9, flip = 1){
  * sin(a) along R. Width is therefore tangential and thickness radial,
  * by construction rather than by a constant that happens to fit.
  */
-function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
+function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt, limitAt){
   const curve = new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
   const pos = [], idx = [];
   const P = new THREE.Vector3(), Tn = new THREE.Vector3();
@@ -343,7 +355,18 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
          * Past the cap the leftover width is laid off TANGENTIALLY
          * instead, so a fold too wide for its radius flattens out at
          * the edges rather than curling through its own back. */
-        let phi = (x / r0) * wrap;
+        /* The offset, split along the bore's own directions. W is
+           across U, so it is part around the bore and part ALONG it,
+           and only the part around may be swung into an arc. Reading
+           all of x as arc also lost its sign: the path runs back
+           toward -z here, which points W the other way round, so the
+           flat and wrapped shapes were mirror images and blending them
+           pinched the fold to half its width at the mouth. */
+        cr2.crossVectors(axisDir, U);
+        const arc = x*W.dot(cr2)     + y*R.dot(cr2);
+        const ax  = x*W.dot(axisDir) + y*R.dot(axisDir) + along;
+        const rad = r0 + y*R.dot(U);
+        let phi = arc / r0;
         let extra = 0;
         if (Math.abs(phi) > PHI_MAX){
           const sgn = phi < 0 ? -1 : 1;
@@ -352,15 +375,13 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
         }
         const cf = Math.cos(phi), sf = Math.sin(phi);
         /* Rodrigues about axisDir, for u perpendicular to it. */
-        cr2.crossVectors(axisDir, U);
-        const rad = r0 + y;
         const fx = (U.x*cf + cr2.x*sf) * rad + (-U.x*sf + cr2.x*cf) * extra;
         const fy = (U.y*cf + cr2.y*sf) * rad + (-U.y*sf + cr2.y*cf) * extra;
         const fz = (U.z*cf + cr2.z*sf) * rad + (-U.z*sf + cr2.z*cf) * extra;
         const flatX = P.x + W.x*x + R.x*y, flatY = P.y + W.y*x + R.y*y, flatZ = P.z + W.z*x + R.z*y;
-        const wx = axisPt.x + axisDir.x*along + fx;
-        const wy = axisPt.y + axisDir.y*along + fy;
-        const wz = axisPt.z + axisDir.z*along + fz;
+        const wx = axisPt.x + axisDir.x*ax + fx;
+        const wy = axisPt.y + axisDir.y*ax + fy;
+        const wz = axisPt.z + axisDir.z*ax + fz;
         pos.push(lerp(flatX, wx, wrap), lerp(flatY, wy, wrap), lerp(flatZ, wz, wrap));
       } else {
         pos.push(P.x + W.x*x + R.x*y, P.y + W.y*x + R.y*y, P.z + W.z*x + R.z*y);
@@ -371,6 +392,15 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
     const a = s*(radial+1) + j, b = a + radial + 1;
     idx.push(a, b, a+1, b, b+1, a+1);
   }
+  if (limitAt) for (let i = 0; i < pos.length; i += 3){
+    P.set(pos[i], pos[i+1], pos[i+2]).sub(axisPt);
+    const along = P.dot(axisDir);
+    tmp.copy(P).addScaledVector(axisDir, -along);
+    const r0 = tmp.length();
+    if (r0 < 1e-6) continue;
+    P.addScaledVector(tmp, press(r0, limitAt(along))/r0 - 1).add(axisPt);
+    pos[i] = P.x; pos[i+1] = P.y; pos[i+2] = P.z;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
@@ -378,14 +408,41 @@ function tubeFramed(points, seg, radial, sectionFn, axisPt, axisDir, wrapAt){
   return geo;
 }
 
-/* The bore, measured in this frame: axis at (0, 20.8) running along z.
-   Its INNER radius is 9.0 to 11.2 - the Cylinder is a tube with a
-   2.3 mm wall, and 13 is its OUTSIDE. */
-const BORE_AXIS_PT  = new THREE.Vector3(0, 20.8, 0);
+/* The bore, measured in this frame with the cup in its seated pose. The
+   complex is placed so the GLANS is on the bore axis, and the glans rises
+   as it swells, so seen from here the bore sits lower at rest: the axis
+   is at y 18.2 resting and 20.8 engorged, running along z. Drawing both
+   states round 20.8 put the resting folds 2.6 mm up into the wall.
+   These follow from the seated tilts and depth in fit.html; a different
+   pose moves the bore, and the fit check will say so. */
+const BORE_AXIS_Y   = { rest:18.2, full:20.8 };
 const BORE_AXIS_DIR = new THREE.Vector3(0, 0, 1);
+const boreAxis = y => new THREE.Vector3(0, y, 0);
 /* There is only a wall to follow inside the cup. The mouth is at
-   z = -16; this is full by z = -6 and gone by the mouth. */
-const IN_BORE = P => (P.z + 16) / 10;
+   z = -16.2; this starts just outside it and is full by z = -12. */
+const IN_BORE = P => (P.z + 17) / 5;
+
+/* Move the part of a path inside the cup onto the bore axis at height y,
+   easing off outside, where the folds are attached and do not move. */
+const atAxis = (path, y) => path.map(([px,py,pz])=>{
+  const f = clamp01((pz + 29) / 13), k = f*f*(3-2*f);
+  return [px, py + (y - BORE_AXIS_Y.full)*k, pz];
+});
+
+/* How far from the axis tissue can go before it meets the plastic. The
+   opening is 10.6 at the mouth and 9.0 from z = -12.8 up; this stays
+   0.4 inside it. Outside the mouth the limit opens out fast, so it
+   never reaches the folds lying on the body. */
+function boreLimit(z){
+  if (z < -16.6){ const d = -16.6 - z; return 10.2 + d*3 + d*d*d; }
+  return lerp(10.2, 8.6, clamp01((z + 16.6)/2.8));
+}
+/* Tissue drawn against a wall goes flat on it. Eased, so the flattened
+   face runs into the free one without a cut edge. */
+const EASE = 0.35;
+const press = (r, lim) => lim - r > 40*EASE ? r      // far from it; exp would overflow
+  : lim - EASE*Math.log1p(Math.exp((lim - r)/EASE));
+
 /* About 66 degrees each side. Beyond this a fold is wrapping so far
    that it meets itself. */
 const PHI_MAX = 1.15;
@@ -541,14 +598,13 @@ export function buildVulva(){
           (t,a,dir)=> sec(t,a,dir) + fat1(t,a)*3.4 + fat3(t,a)*2.1
                                + fat2(t,a)*1.3
                                + rug(t,a) + rug2(t,a) + fol(t,a),
-          BORE_AXIS_PT, BORE_AXIS_DIR),
+          boreAxis(BORE_AXIS_Y.full), BORE_AXIS_DIR),
         matSkin, gMajora, d.swell);
   });
 
   /* ---- labia minora ---- */
   [1,-1].forEach(sd=>{
     const d = VDIMS.minora;
-    const path = d.path.map(([x,y,z])=>[sd*x,y,z]);
     /* MUCOSA IS MORE CREASED THAN SKIN, NOT LESS.
      *
      * From a photograph taken right after the cup comes off: the
@@ -570,17 +626,26 @@ export function buildVulva(){
     const rfWave = vnoise(97+sd, 5, 2);
     const rfAt = t => d.ruffle * (0.30 + 1.45*clamp01(rfWave(t, 0) + 0.5));
     /* Engorgement thickens a fold far more than it widens it. */
-    const build = (kw, kt)=>{
+    const build = (src, axisY, kw, kt)=>{
+      const path = atAxis(src, axisY).map(([x,y,z])=>[sd*x,y,z]);
+      /* thin in the bore, easing to full by the time it is out of it */
+      const curve = new THREE.CatmullRomCurve3(path.map(p=>V(...p)));
+      const P = new THREE.Vector3();
+      const inside = Array.from({ length:181 }, (_, i)=>
+        clamp01((curve.getPointAt(i/180, P).z + 24) / 8));
+      const thickAt = t => lerp(taper(d.thick)(t), d.thickInBore,
+                                inside[Math.round(clamp01(t)*180)]);
       const sec = foldSection(t => taper(d.width)(t)*kw,
-                              t => taper(d.thick)(t)*kt,
+                              t => thickAt(t)*kt,
                               rfAt, 0, 9+sd, MINORA_FLIP);
       const relax = kt > 1 ? 0.55 : 1;          // stretched smooth when full
       return tubeFramed(path, 180, 64,
                         (t,a)=> sec(t,a) + cr(t,a)
                                 + (rugaeFine(t,a) + rugaeCoarse(t,a)) * relax,
-                        BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE);
+                        boreAxis(axisY), BORE_AXIS_DIR, IN_BORE, boreLimit);
     };
-    addMorph(build(1, 1), build(1.10, 1.38), matMucosa, gMinora);
+    addMorph(build(d.path, BORE_AXIS_Y.rest, 1, 1),
+             build(d.pathFull, BORE_AXIS_Y.full, 1.10, 1.38), matMucosa, gMinora);
   });
 
   /* No prepuce block. It is the first third of each labium minus
