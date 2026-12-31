@@ -212,31 +212,50 @@ scaling — only Z-up turned into Y-up for three.js.
 | `Cup` | Show or hide the cup and its two hoses |
 | `Corona insert` | Swap the plain cylinder for the corona chamber |
 
-### The two ports are mine, and they are a proposal
+### The two ports: chosen, but not in the STLs yet
 
-This is the part to be careful about. The cup's own `PORTS.md` says plainly:
+The cup's own `PORTS.md` says plainly:
 
 > Both vacuum zones need a port and a hose. **Neither is modelled.** … the
 > shell and the inserts are sealed solids with no way to draw air out of
 > either zone.
 
-So the two barbs on the cup in this model are **not** a record of the part.
-I put them where that file says they should go — leg-zone port high on the
-outer flank of the arch, clitoral port out of the insert's dome — and I
-snapped both to points read out of the STL surfaces rather than estimated
-(the shell's outer flank reaches x = −29.6 at y 81, z 34; the insert's dome
-is about 10 mm in radius at z 66).
+That is still true of the STLs. The ports in this model are drawn on top of
+them, to show the layout that was chosen on 2026-12-31. The holes and bosses
+still have to be added to the cup itself, in `VacuumCup_Design`.
 
-`PORTS.md` also lists three ways to port the clitoral zone, each with a cost,
-and warns that the seal should be fixed before any port is placed. None of
-that is settled here.
+![The chosen ports, corona insert fitted](renders/16-cup-ports.png)
+
+The older renders at the top of this page still show the earlier port positions.
+
+| | Clitoral port | Leg-zone port |
+|---|---|---|
+| Where | Top of the insert, on the axis it turns about | Shoulder of the arch, square to the roof |
+| STL point (mm) | 0, 93, 70 on the cylinder; 0, 93, 84 on the chamber | −32, 84, 33.3 |
+| Bore | 3 mm, straight through the 6 mm dome | 3 mm, straight through the 3.5 mm roof |
+| Boss | 14 mm across, 4 mm tall | 14 mm across, 6.5 mm tall |
+| Fitting | Female Luer, 1/4-28 thread | Same, in a different colour |
+
+The clitoral port is on the insert's own axis, so turning the insert only
+twists the hose. Each insert carries its own port, and `Corona insert` swaps
+the port and hose along with the part. The fitting outlines are estimates.
+
+**Fix these before printing.** All are measured from the STLs, except the leak,
+which is a calculation:
+
+- **The inserts cannot be fitted as rigid parts.** The shell bore is 25.7 mm;
+  the insert has a 30 mm flare below it and a 27 mm collar above it.
+- **The bore is not sealed.** There is about 0.13 mm of gap all round, which
+  would leak an estimated 30 to 55 L/min against a pump rated 2.5 to 8 L/min.
+- **There is no hand-operated vent or relief valve.** The cup's safety notes
+  say it cannot go into service without them.
 
 ### Hose routing
 
 `CLITORAL` on the end plate runs to the insert; `SHELL` runs to the arch.
-The two cross in mid-air because the ports' left-to-right order on the plate
-is the opposite of the barbs' order on the cup. That is cosmetic, not a
-plumbing error.
+Both hoses leave the cup along their ports and arch over to the machine with no
+low point for liquid to pool in. Liquid short of the high point runs back to
+the cup; anything past it is caught by the fluid traps.
 
 The cup is stood well clear of the machine — about 167 mm — since in use it
 is on the person, not on the bench, and the gap is what the hose run has to

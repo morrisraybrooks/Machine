@@ -872,9 +872,9 @@ const labels = [
   label('fluid trap: knockout pot + float', [86, 62, 30], rear),
   label('hydrophobic PTFE filter', [60, 62, 80], rear),
   label('hinged hatch: filter access', [96, 196, -56]),
-  label('vacuum cup (VacuumCup_Design)', [360, 92, -34]),
+  label('vacuum cup (VacuumCup_Design)', [360, 22, 40]),
 
-  label('cup ports: PROPOSED, not built', [360, 64, -34]),
+  label('cup ports: chosen, not in the STLs yet', [360, 64, -34]),
   label('end plate: 12V jack, switch, HDMI, 2x USB, Cat5', [-168, -44, 56], rear),
   label('vacuum in: clitoral chamber', [172, 40, 38], rear),
   label('vacuum in: outer shell', [172, 20, 74], rear),
@@ -966,10 +966,8 @@ covers.add(hatch);
 //
 // The cup's own PORTS.md says plainly that NEITHER PORT IS BUILT YET: "the
 // shell and the inserts are sealed solids with no way to draw air out of
-// either zone". The two barbs below are therefore MINE, put where that file
-// says they should go -- leg-zone port high on the outer flank of the arch,
-// clitoral port out of the insert's dome -- and they are a proposal, not a
-// record of the part.
+// either zone". The ports below are the CHOSEN layout, but they are drawn on
+// top of the STLs: the STLs themselves still have no holes or bosses.
 const cupRig = new THREE.Group();
 // turned so the front arch -- which carries both ports and the insert --
 // faces the machine, which is also the short way round for the hoses
@@ -990,29 +988,40 @@ const M_INSERT = new THREE.MeshStandardMaterial({color:0xe6e2ea, roughness:.28, 
 const cupHoses = new THREE.Group();
 machine.add(cupHoses);
 
-// barbs, in the STLs' own coordinates
-function cupBarb(x, y, z, dir){
+// One port, in the STLs' own coordinates: a printed boss, a bought female Luer
+// screwed into it, and the hose barb. `at` is the point on the printed surface,
+// `out` the direction the port leaves it, `boss` the boss height above that
+// point. Everything is built along +Z and then turned onto `out`.
+// Only the 3 mm bore is a chosen size; fitting outlines are estimates.
+const PORT_BORE = 3;
+function cupPort(at, out, boss){
   const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 14, 14), M.white);
-  stem.rotation.z = Math.PI/2; stem.position.x = dir * 7;
-  g.add(stem);
-  const rib = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.5, 2.6, 14), M.white);
-  rib.rotation.z = Math.PI/2; rib.position.x = dir * 13;
-  g.add(rib);
-  const boss = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 5, 16), M.white);
-  boss.rotation.z = Math.PI/2; boss.position.x = dir * 2;
-  g.add(boss);
+  g.position.set(...at);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1),
+                                  new THREE.Vector3(...out).normalize());
+  const add = (geo, mat, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = Math.PI/2; m.position.z = z; m.castShadow = true; g.add(m);
+  };
+  const SINK = 3;                      // boss foot runs into the curved wall
+  add(new THREE.CylinderGeometry(7, 7, boss + SINK, 32), M_INSERT, (boss - SINK)/2);
+  add(new THREE.CylinderGeometry(4.4, 4.4, 8, 6), M.brass, boss + 4);
+  add(new THREE.CylinderGeometry(2.6, 2.6, 12, 16), M.white, boss + 14);
+  add(new THREE.CylinderGeometry(2.4, 3.4, 2.6, 16), M.white, boss + 17);
+  // the open bore, seen from the hose end
+  add(new THREE.CylinderGeometry(PORT_BORE/2, PORT_BORE/2, 0.2, 16), M_BORE, boss + 20.1);
+  g.userData.tip = boss + 20;
   cup.add(g);
   return g;
 }
-// Both sit ON the printed surface: the points below were read out of the STLs
-// themselves, not estimated. Shell's outer flank runs to x = -29.6 at
-// (y 81, z 34); the insert's dome is about 10 mm in radius at z 66.
-// leg zone: high on the arch's outer flank, on the side facing the machine
-const barbLeg  = cupBarb(-28, 81, 34, -1);
-// clitoral zone: out of the insert's dome
-const barbClit = cupBarb(-10, 93, 66, -1);
+const M_BORE = new THREE.MeshStandardMaterial({color:0x111111, roughness:.9});
+// Leg zone: on the shoulder of the arch, square to the roof there, which tips
+// it about 20 degrees away from the insert. The roof is 3.5 mm thick.
+const portLeg = cupPort([-32, 84, 33.3], [-0.28, 0.21, 0.94], 6.5);
+// Clitoral zone: through the top of the insert, on the axis it turns about.
+// The two inserts are different heights, so each carries its own port.
+const portCyl  = cupPort([0, 93, 70], [0, 0, 1], 4);
+const portCham = cupPort([0, 93, 84], [0, 0, 1], 4);
 
 const stl = new STLLoader();
 function loadPart(file, mat, onDone){
@@ -1032,29 +1041,39 @@ loadPart('Shell.stl', M_SHELL);
 loadPart('Cylinder.stl', M_INSERT, m => { insertCyl = m; m.visible = !corona; });
 loadPart('Chamber.stl', M_INSERT, m => { insertCham = m; m.visible = corona; });
 
-// --- the two hoses, machine port to cup port ---
-// Upper machine port (CLITORAL) runs to the insert; lower (SHELL) to the arch.
-function hoseTo(barb, portLocal, col){
+// --- the hoses, machine port to cup port ---
+// Each leaves the cup along its port and arches over to the end plate, with no
+// low point in between. Liquid short of the high point runs back to the cup;
+// anything past it is caught by the fluid traps.
+function hoseTo(port, portLocal, col){
   machine.updateMatrixWorld(true);
-  const end = machine.worldToLocal(barb.getWorldPosition(new THREE.Vector3())
-    .add(new THREE.Vector3(-14, 0, 0).applyQuaternion(cupRig.getWorldQuaternion(new THREE.Quaternion()))));
-  const p0 = new THREE.Vector3(...portLocal);
-  const span = p0.distanceTo(end);
-  const sag  = Math.min(0.30 * span, Math.min(p0.y, end.y) - 14);
+  const along = d => machine.worldToLocal(
+    port.localToWorld(new THREE.Vector3(0, 0, port.userData.tip + d)));
+  const p0 = new THREE.Vector3(...portLocal), end = along(-9);
+  const top = along(34), span = p0.distanceTo(end);
   const h = wire([
     [p0.x + 12, p0.y, p0.z],
-    [p0.x + 0.22 * span, p0.y - 0.30 * sag, p0.z - 6],
-    [(p0.x + end.x)/2, Math.min(p0.y, end.y) - sag, (p0.z + end.z)/2],
-    [end.x - 0.22 * span, end.y + 10, end.z],
-    [end.x, end.y, end.z],
-  ], col, 3.1);
+    [p0.x + 0.25 * span, p0.y + 8, p0.z],
+    [p0.x + 0.62 * span, Math.max(p0.y, top.y) + 8, p0.z + 0.6 * (end.z - p0.z)],
+    top.toArray(), along(10).toArray(), end.toArray(),
+  ], col, 2.5);                        // 3 mm ID / 5 mm OD silicone
   cupHoses.add(h);
+  return h;
 }
 // the ports, in machine coordinates: rear group sits at (0, RH/2, -GAP)
 // The end plate labels these: PZ1 = 38 is CLITORAL, PZ2 = 74 is SHELL.
 // Each hose goes to the port that names its own zone.
-hoseTo(barbClit, [110, RH/2 + 34, -GAP + 38], 0x2a2a2e);   // insert  -> CLITORAL
-hoseTo(barbLeg,  [110, RH/2 + 34, -GAP + 74], 0x2a2a2e);   // arch    -> SHELL
+const CLIT_IN = [110, RH/2 + 34, -GAP + 38], SHELL_IN = [110, RH/2 + 34, -GAP + 74];
+const hoseCyl  = hoseTo(portCyl,  CLIT_IN, 0x2a2a2e);   // insert -> CLITORAL
+const hoseCham = hoseTo(portCham, CLIT_IN, 0x2a2a2e);
+hoseTo(portLeg, SHELL_IN, 0x2a2a2e);                    // arch   -> SHELL
+
+// Show one insert, with its own port and hose.
+function showInsert(isCorona){
+  [insertCyl, portCyl, hoseCyl].forEach(o => { if (o) o.visible = !isCorona; });
+  [insertCham, portCham, hoseCham].forEach(o => { if (o) o.visible = isCorona; });
+}
+showInsert(false);
 
 // ---------- GYNAECOLOGICAL EXAM COUCH (background prop) ----------
 // Drawn from a photograph of a Novak-style couch the user supplied: a
@@ -1330,8 +1349,7 @@ toggle($('bStrap'), ()=>chairRig.userData.restraints[0].visible,
        v=>chairRig.userData.restraints.forEach(o=>o.visible = v));
 toggle($('bInsert'), ()=>corona, v=>{
   corona = v;
-  if (insertCyl)  insertCyl.visible  = !v;   // plain cylinder
-  if (insertCham) insertCham.visible =  v;   // corona chamber
+  showInsert(v);
 });
 toggle($('bCov'), ()=>covers.visible, v=>covers.visible = v);
 toggle($('bHatch'), ()=>hatchOpen, v=>hatchOpen = v);
