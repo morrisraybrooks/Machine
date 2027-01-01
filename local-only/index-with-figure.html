@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copper Pipe Pi Terminal — 3D Model</title>
+<meta name="claude:search" content="An interactive 3D model of a homemade machine whose soldered half-inch copper pipe frame doubles as its vacuum tank. Two identical upright frames stand in parallel, joined by spine pipes between tees at the middle of the top and bottom rails. The front frame holds a 7 inch touchscreen with a Raspberry Pi on its back; the rear frame is a copper backplate carrying a vacuum pump, a copper hose into a brass tee, and two breadboards. Drag to orbit, scroll to zoom, toggle labels, wiring and an exploded view.">
+<style>
+  html,body{margin:0;height:100%;background:#15121a;color:#f2ece4;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #c{display:block;width:100%;height:100%;touch-action:none}
+  #panel{position:fixed;top:0;left:0;right:0;padding:14px 18px;
+    background:linear-gradient(#15121aee,#15121a00);pointer-events:none}
+  h1{margin:0;font-size:26px;letter-spacing:.01em}
+  #sub{font-size:17px;opacity:.72;margin-top:4px}
+  #ctl{position:fixed;left:18px;bottom:18px;display:flex;flex-wrap:wrap;gap:10px}
+  button{font:600 19px/1 inherit;padding:14px 20px;border-radius:12px;cursor:pointer;
+    background:#3a2b22;color:#ffd9b0;border:2px solid #b87333}
+  button:hover{background:#4d382b}
+  button[aria-pressed="true"]{background:#b87333;color:#1b1116;border-color:#ffd9b0}
+  #hint{position:fixed;right:18px;bottom:18px;font-size:17px;opacity:.6;text-align:right}
+  @media (max-width:640px){#hint{display:none}h1{font-size:21px}#sub{font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1>Copper Pipe Pi Terminal</h1>
+  <div id="sub">The copper pipe frame is the vacuum tank · 9 × 5½ × 5 inches</div>
+</div>
+<div id="ctl">
+  <button id="bSpin" aria-pressed="true">Spin</button>
+  <button id="bWire" aria-pressed="true">Wiring</button>
+  <button id="bLab" aria-pressed="false">Labels</button>
+  <button id="bValve" aria-pressed="true">Pulse valve</button>
+  <button id="bCup" aria-pressed="true">Cup</button>
+  <button id="bChair" aria-pressed="true">Exam chair</button>
+  <button id="bStrap" aria-pressed="true">Restraints</button>
+  <button id="bBody" aria-pressed="true">Figure</button>
+  <button id="bInsert" aria-pressed="false">Corona insert</button>
+  <button id="bCov" aria-pressed="true">Covers</button>
+  <button id="bHatch" aria-pressed="true">Open hatch</button>
+  <button id="bExp" aria-pressed="false">Explode</button>
+  <button id="bView">Top view</button>
+</div>
+<div id="hint">drag = rotate · scroll = zoom · right-drag = pan</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+
+// ================= scene =================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15121a);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 1, 14000);
+camera.position.set(430, 1120, 560);
+
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'), antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+Object.assign(labelRenderer.domElement.style,{position:'fixed',top:'0',left:'0',pointerEvents:'none'});
+document.body.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.target.set(0, 830, 0);
+controls.minDistance = 120; controls.maxDistance = 4800;
+
+// ================= lights =================
+scene.add(new THREE.HemisphereLight(0xc3d6ff, 0x2b1b24, .6));
+const key = new THREE.DirectionalLight(0xfff1de, 2.1);
+key.position.set(700, 1100, 850); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048);
+{const d=2200, c=key.shadow.camera; c.left=-d;c.right=d;c.top=d;c.bottom=-d;c.far=5500;}
+scene.add(key);
+const rim  = new THREE.DirectionalLight(0xc9b2ff, 1.3); rim.position.set(-320,220,-300); scene.add(rim);
+const back = new THREE.DirectionalLight(0xffe0bd, 1.0); back.position.set(60,240,-420);  scene.add(back);
+const fill = new THREE.PointLight(0xffb070, .7, 900); fill.position.set(-120,90,220); scene.add(fill);
+
+// ================= ground =================
+const ground = new THREE.Mesh(new THREE.CircleGeometry(3200, 96),
+  new THREE.MeshStandardMaterial({color:0x6b5f8a, roughness:.96}));
+ground.rotation.x = -Math.PI/2; ground.position.y = -2; ground.receiveShadow = true;
+scene.add(ground);
+
+// ================= materials =================
+const M = {
+  copper: new THREE.MeshStandardMaterial({color:0xb87333, metalness:.95, roughness:.35}),
+  solder: new THREE.MeshStandardMaterial({color:0xb9bcc2, metalness:.85, roughness:.42}),
+  brass:  new THREE.MeshStandardMaterial({color:0xd4af5a, metalness:.9,  roughness:.3}),
+  bezel:  new THREE.MeshStandardMaterial({color:0x14141a, metalness:.2,  roughness:.6}),
+  glass:  new THREE.MeshStandardMaterial({color:0x1b2230, metalness:.5,  roughness:.18}),
+  alu:    new THREE.MeshStandardMaterial({color:0xa9adb4, metalness:.8,  roughness:.45}),
+  pcb:    new THREE.MeshStandardMaterial({color:0x14683f, roughness:.7}),
+  black:  new THREE.MeshStandardMaterial({color:0x101014, roughness:.65}),
+  bboard: new THREE.MeshStandardMaterial({color:0xe6dcc0, roughness:.85}),
+  steel:  new THREE.MeshStandardMaterial({color:0xcfd3d8, metalness:.85, roughness:.3}),
+  white:  new THREE.MeshStandardMaterial({color:0xe8e6e0, roughness:.6}),
+  plate:  new THREE.MeshStandardMaterial({color:0x8a6a3c, metalness:.75, roughness:.62}),
+  navy:   new THREE.MeshStandardMaterial({color:0x1d2b4a, roughness:.65}),
+  print:  new THREE.MeshStandardMaterial({color:0xb9bec6, roughness:.9}),   // printed part
+  ptfe:   new THREE.MeshStandardMaterial({color:0xf2f2ee, roughness:.5}),
+  ribbon: new THREE.MeshStandardMaterial({color:0xe3d9b4, roughness:.85}), // AWM flat flex
+  clear:  new THREE.MeshStandardMaterial({color:0xd8e6ee, roughness:.08, metalness:.0,
+            transparent:true, opacity:.26, side:THREE.DoubleSide}),
+  fluid:  new THREE.MeshStandardMaterial({color:0xc8b98a, roughness:.15,
+            transparent:true, opacity:.6}),
+  memb:   new THREE.MeshStandardMaterial({color:0xf4f4f0, roughness:.95}),  // PTFE membrane
+};
+
+// ================= copper pipe kit =================
+const OD = 7.95, BEND = 16;   // 1/2" copper tube: 15.9 mm OD
+function pipe(len, r=OD){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), M.copper);
+  m.castShadow = m.receiveShadow = true; return m;
+}
+function solderRing(r=OD*1.11){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3.0, 20), M.solder);
+  m.castShadow = true; return m;
+}
+function elbow(r=OD){
+  const m = new THREE.Mesh(new THREE.TorusGeometry(BEND, r, 14, 24, Math.PI/2), M.copper);
+  m.castShadow = m.receiveShadow = true; return m;
+}
+// rounded-rect frame of pipe in the XY plane, centred on the origin
+function pipeFrame(w, h){
+  const g = new THREE.Group(), hw = w/2, hh = h/2;
+  const runX = w - 2*BEND, runY = h - 2*BEND;
+  const run = (len, pos, axis, rings) => {
+    const p = pipe(len);
+    if(axis==='x') p.rotation.z = Math.PI/2;
+    p.position.copy(pos); g.add(p);
+    rings.forEach(t=>{
+      const s = solderRing();
+      if(axis==='x'){ s.rotation.z = Math.PI/2; s.position.set(pos.x + t*len/2, pos.y, pos.z); }
+      else          { s.position.set(pos.x, pos.y + t*len/2, pos.z); }
+      g.add(s);
+    });
+  };
+  run(runX, new THREE.Vector3(0,  hh, 0), 'x', [-.80, .80]);
+  run(runX, new THREE.Vector3(0, -hh, 0), 'x', [-.80, .80]);
+  // tee fitting in the middle of the top rail and the bottom rail:
+  // this is where the two frames are joined to each other
+  [hh, -hh].forEach(y=>{
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(OD*1.32, OD*1.32, 30, 20), M.copper);
+    body.rotation.z = Math.PI/2; body.position.set(0, y, 0);
+    body.castShadow = body.receiveShadow = true; g.add(body);
+    [-1,1].forEach(sx=>{
+      const r = solderRing(OD*1.2);
+      r.rotation.z = Math.PI/2; r.position.set(sx*16, y, 0); g.add(r);
+    });
+  });
+  run(runY, new THREE.Vector3(-hw, 0, 0), 'y', [-.82, .82]);
+  run(runY, new THREE.Vector3( hw, 0, 0), 'y', [-.82, .82]);
+  [[ hw-BEND,  hh-BEND, 0], [-(hw-BEND),  hh-BEND, Math.PI/2],
+   [-(hw-BEND),-(hh-BEND), Math.PI], [ hw-BEND, -(hh-BEND), -Math.PI/2]]
+   .forEach(([x,y,rot])=>{ const e = elbow(); e.position.set(x,y,0); e.rotation.z = rot; g.add(e); });
+  return g;
+}
+
+// ================= layout =================
+// Two UPRIGHT frames standing in parallel, joined by one spine pipe at the top centre.
+// All three measured off the tape: 10" wide, 6" tall, 5" deep overall.
+// 1 unit = 1 mm.
+const FW = 230, FH = 138;        // snug round the 194 x 110 bezel
+const RW = FW, RH = FH;          // rear frame is IDENTICAL to the front one
+const GAP = 127 - 2*OD;          // 5" overall front-to-back
+
+const machine = new THREE.Group();
+scene.add(machine);
+
+// ---------- FRONT: screen panel ----------
+const front = new THREE.Group();
+front.rotation.x = 0;                            // dead upright
+front.position.set(0, FH/2, 0);
+machine.add(front);
+front.add(pipeFrame(FW, FH));
+
+const bezel = new THREE.Mesh(new THREE.BoxGeometry(194, 110, 9), M.bezel);
+bezel.castShadow = bezel.receiveShadow = true; front.add(bezel);
+const glass = new THREE.Mesh(new THREE.BoxGeometry(165, 100, 1.2), M.glass);
+glass.position.z = 5.4; front.add(glass);
+const sheen = new THREE.Mesh(new THREE.PlaneGeometry(163, 98),
+  new THREE.MeshBasicMaterial({color:0x7183ad, transparent:true, opacity:.09}));
+sheen.position.z = 6.2; front.add(sheen);
+
+// back of the screen panel — this is where the Pi lives (photos 2 & 3)
+const backPlate = new THREE.Mesh(new THREE.BoxGeometry(190, 106, 2.5), M.alu);
+backPlate.position.z = -6; backPlate.castShadow = backPlate.receiveShadow = true; front.add(backPlate);
+const driver = new THREE.Mesh(new THREE.BoxGeometry(72, 26, 3), M.pcb);
+driver.position.set(-18, -36, -9.5); front.add(driver);
+const ffc = new THREE.Mesh(new THREE.BoxGeometry(26, 34, .6), M.white);
+ffc.position.set(-18, -16, -8.6); front.add(ffc);
+
+[[-86,46],[86,46],[-86,-46],[86,-46]].forEach(([x,y])=>{
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(3,3,13,12), M.brass);
+  s.rotation.x = Math.PI/2; s.position.set(x,y,-13); s.castShadow = true; front.add(s);
+});
+
+// ---------- Raspberry Pi 4, bolted to the back of the screen panel ----------
+const pi = new THREE.Group();
+pi.rotation.y = Math.PI;                       // components face rearward
+const piBoard = new THREE.Mesh(new THREE.BoxGeometry(85, 56, 1.6), M.pcb);
+piBoard.castShadow = piBoard.receiveShadow = true; pi.add(piBoard);
+const hdr = new THREE.Mesh(new THREE.BoxGeometry(51, 5, 8.5), M.black);
+hdr.position.set(-2, 24, 5); pi.add(hdr);
+{
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(.7,.7,8), M.brass, 40);
+  const d = new THREE.Object3D(); let i=0;
+  for(let c=0;c<20;c++) for(let r=0;r<2;r++){
+    d.position.set(-24.1 + c*2.54, 22.7 + r*2.54, 10); d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
+  }
+  pi.add(inst);
+}
+const soc = new THREE.Mesh(new THREE.BoxGeometry(15,15,2.2), M.black); soc.position.set(-6,4,2); pi.add(soc);
+const ram = new THREE.Mesh(new THREE.BoxGeometry(11,9,1.6),  M.black); ram.position.set(10,8,2); pi.add(ram);
+const eth  = new THREE.Mesh(new THREE.BoxGeometry(16,14,13.5), M.steel); eth.position.set(34,16,7);  eth.castShadow=true; pi.add(eth);
+const usbA = new THREE.Mesh(new THREE.BoxGeometry(17,14,16),   M.steel); usbA.position.set(34,-5,8); usbA.castShadow=true; pi.add(usbA);
+const usbB = new THREE.Mesh(new THREE.BoxGeometry(17,14,16),   M.steel); usbB.position.set(34,-22,8);usbB.castShadow=true; pi.add(usbB);
+[-1.5,-18.5].forEach(y=>{
+  const b = new THREE.Mesh(new THREE.BoxGeometry(13,4,1), new THREE.MeshStandardMaterial({color:0x2b57c9}));
+  b.position.set(43, y, 8); pi.add(b);
+});
+const uc = new THREE.Mesh(new THREE.BoxGeometry(9,3,7), M.steel); uc.position.set(-28,-29,4); pi.add(uc);
+[-10,6].forEach(x=>{
+  const h = new THREE.Mesh(new THREE.BoxGeometry(8,3,6), M.steel); h.position.set(x,-29,4); pi.add(h);
+});
+// The Pi bolts DIRECTLY to the back of the 7" touchscreen, on four brass hex
+// standoffs off the display board -- the standard mounting for that panel.
+pi.position.set(10, -14, -24);
+front.add(pi);
+[[-28,-39],[-28,11],[48,-39],[48,11]].forEach(([x,y])=>{
+  const s2 = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 9, 6), M.brass);
+  s2.rotation.x = Math.PI/2; s2.position.set(x, y, -18.5);
+  s2.castShadow = true; front.add(s2);
+});
+
+// ---------- REAR: smaller frame with breadboard + module ----------
+const rear = new THREE.Group();
+rear.rotation.x = front.rotation.x;        // parallel, same lean
+rear.position.set(0, RH/2, -GAP);
+machine.add(rear);
+rear.add(pipeFrame(RW, RH));
+
+// ---------- ONE copper plate, VERTICAL, in the rear frame ----------
+// Everything bolts to this single sheet. In the close-up photos the machine is
+// being held tilted back, which makes the boards look like they are lying on a
+// shelf -- they are not; they are standing on the back plate.
+const PLATE = { w: RW - 30, h: RH - 30, t: 2.5 };
+const FACE = PLATE.t / 2;                       // front face of the plate
+const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(PLATE.w, PLATE.h, PLATE.t), M.plate);
+lowerDeck.position.z = 0;
+lowerDeck.castShadow = lowerDeck.receiveShadow = true;
+rear.add(lowerDeck);
+
+// brass hex standoff, out from the plate
+function standoff(x, y, h){
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, h, 6), M.brass);
+  s.rotation.x = Math.PI/2;
+  s.position.set(x, y, FACE + h/2); s.castShadow = true; rear.add(s); return s;
+}
+
+// ---------- breadboard, flat against the plate ----------
+function breadboard(w, h, cols, rows){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6.5), M.bboard);
+  body.castShadow = true; g.add(body);
+  [[-1,0x3454c4],[1,0xc43434]].forEach(([sy,col])=>{
+    const r = new THREE.Mesh(new THREE.BoxGeometry(w-6, .9, .4),
+      new THREE.MeshStandardMaterial({color:col, roughness:.7}));
+    r.position.set(0, sy*(h/2 - 3), 3.4); g.add(r);
+  });
+  const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(.4,.4,1.3,5), M.black, cols*rows);
+  const d = new THREE.Object3D(); let i=0;
+  const sx = (w-8)/(cols-1), sy = (h-10)/(rows-1);
+  for(let cx=0; cx<cols; cx++) for(let cy=0; cy<rows; cy++){
+    d.position.set(-(w-8)/2 + cx*sx, -(h-10)/2 + cy*sy, 3.5);
+    d.rotation.x = Math.PI/2; d.updateMatrix(); inst.setMatrixAt(i++, d.matrix);
+  }
+  g.add(inst);
+  return g;
+}
+const bb = breadboard(108, 46, 38, 16);
+bb.position.set(-38, 20, FACE + 3.3);
+rear.add(bb);
+
+const dip = new THREE.Mesh(new THREE.BoxGeometry(19, 7, 3.5), M.black);
+dip.position.set(-80, 12, FACE + 8.4); dip.castShadow = true; rear.add(dip);
+
+// ---------- GPIO breakout, plugged into the breadboard ----------
+const gpioBrk = new THREE.Group();
+{
+  const brkPcb = new THREE.Mesh(new THREE.BoxGeometry(52, 21, 1.5), M.navy);
+  brkPcb.castShadow = true; gpioBrk.add(brkPcb);
+  const pads = new THREE.InstancedMesh(new THREE.CylinderGeometry(.6,.6,1.8,6), M.brass, 40);
+  const d = new THREE.Object3D(); let i=0;
+  for(let c=0;c<20;c++) for(let r=0;r<2;r++){
+    d.position.set(-24 + c*2.54, -4 + r*5, 1); d.rotation.x = Math.PI/2;
+    d.updateMatrix(); pads.setMatrixAt(i++, d.matrix);
+  }
+  gpioBrk.add(pads);
+  const brkHdr = new THREE.Mesh(new THREE.BoxGeometry(6, 21, 9), M.black);
+  brkHdr.position.set(29, 0, 5); gpioBrk.add(brkHdr);
+}
+// plugged into the experimenter board, straddling its centre channel --
+// it does NOT sit on the back plate
+gpioBrk.position.set(-38, 8, FACE + 7.8);
+rear.add(gpioBrk);
+
+// ---------- three vacuum pressure sensors, on the experimenter board ----------
+// outer V-seal chamber, tank, and clitoral cylinder: MCP3008 channels 0, 1, 2
+function pressureSensor(){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(14, 12, 6), M.navy);
+  body.castShadow = true; g.add(body);
+  // the port the vacuum line pushes onto
+  const port = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 9, 14), M.white);
+  port.rotation.x = Math.PI/2; port.position.z = 7.2; port.castShadow = true; g.add(port);
+  const lip = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 1.4, 14), M.white);
+  lip.rotation.x = Math.PI/2; lip.position.z = 11.2; g.add(lip);
+  // pins down into the board
+  const pins = new THREE.InstancedMesh(new THREE.BoxGeometry(.6,.6,7), M.steel, 6);
+  const d = new THREE.Object3D();
+  for(let i=0;i<6;i++){
+    d.position.set(-6.35 + i*2.54, -7, -4.5); d.updateMatrix(); pins.setMatrixAt(i, d.matrix);
+  }
+  g.add(pins);
+  return g;
+}
+const sensors = [];
+[[-74, 34], [-40, 34], [-6, 34]].forEach(([x, y], i) => {
+  const sn = pressureSensor();
+  sn.position.set(x, y, FACE + 9.8);
+  rear.add(sn); sensors.push(sn);
+});
+// their vacuum lines, teed off the plumbing
+const sensorLines = new THREE.Group(); rear.add(sensorLines);
+[[-74, 34], [-40, 34], [-6, 34]].forEach(([x, y]) => {
+  sensorLines.add(wire([
+    [x, y, FACE + 20],
+    [x + 10, y + 12, FACE + 26],
+    [28, 44, FACE + 22],
+    [52, 40, FACE + 16]
+  ], 0x9aa0a6, 1.6));
+});
+
+// ---------- vacuum pump: strapped flat to the plate (photo 2) ----------
+// White body, copper band round it. The band is the strap and it bolts
+// through two little copper feet into the plate.
+const cyl = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 44, 28), M.white);
+  body.rotation.z = Math.PI/2; body.castShadow = true; cyl.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(10.7, 10.7, 13, 28), M.copper);
+  band.rotation.z = Math.PI/2; band.position.x = 2; band.castShadow = true; cyl.add(band);
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 9.6, 15, 28), M.steel);
+  can.rotation.z = Math.PI/2; can.position.x = -29; can.castShadow = true; cyl.add(can);
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 9.6, 2.5, 28), M.black);
+  face.rotation.z = Math.PI/2; face.position.x = -37; cyl.add(face);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 6, 10), M.steel);
+  shaft.rotation.z = Math.PI/2; shaft.position.x = -41; cyl.add(shaft);
+  const barb = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 13, 14), M.brass);
+  barb.rotation.z = Math.PI/2; barb.position.set(28, 0, 0); cyl.add(barb);
+}
+cyl.position.set(42, -30, FACE + 15);
+rear.add(cyl);
+// two copper strap feet bolted to the plate
+[-9, 13].forEach(dx => {
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(5, 22, 11), M.copper);
+  foot.position.set(cyl.position.x + dx, -30, FACE + 5.5);
+  foot.castShadow = true; rear.add(foot);
+  [-11, 11].forEach(dy => {
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.4, 6), M.steel);
+    nut.rotation.x = Math.PI/2;
+    nut.position.set(cyl.position.x + dx, -30 + dy, FACE + 2.5);
+    rear.add(nut);
+  });
+});
+
+// ---------- END PLATE: the I/O panel on the left-hand end ----------
+// An aluminium plate closing the left end of the bay, carrying the power
+// inlet, the switch and the video/data ports. Every socket body sits INSIDE
+// the bay with only its opening at the outer face, the way a real panel works.
+const endPlate = new THREE.Group();
+{
+  const EX = -108, T = 2.5;
+  const OUT = EX - T/2;              // outer face of the plate
+  const IN  = EX + T/2;              // inner face: socket bodies grow from here
+
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(T, PLATE.h, GAP - 8), M.alu);
+  plate.position.set(EX, 0, GAP/2);
+  plate.castShadow = plate.receiveShadow = true; endPlate.add(plate);
+
+  // a cut-out bezel on the outer face, so each port reads as a hole
+  const bezelAt = (w, h, y, z) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, h, w), M.black);
+    b.position.set(OUT - 0.4, y, z); endPlate.add(b);
+  };
+  const shell = (w, h, d, y, z, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), mat);
+    m.position.set(IN + d/2, y, z); m.castShadow = true; endPlate.add(m);
+    return m;
+  };
+
+  // --- 12 V barrel jack ---
+  const jack = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 15, 18), M.black);
+  jack.rotation.z = Math.PI/2; jack.position.set(IN + 7.5, 30, 22);
+  jack.castShadow = true; endPlate.add(jack);
+  const jackNut = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 2.6, 6), M.brass);
+  jackNut.rotation.z = Math.PI/2; jackNut.position.set(OUT - 1.3, 30, 22);
+  jackNut.castShadow = true; endPlate.add(jackNut);
+  const jackPin = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 7, 10), M.steel);
+  jackPin.rotation.z = Math.PI/2; jackPin.position.set(OUT - 3, 30, 22); endPlate.add(jackPin);
+
+  // --- on/off rocker switch ---
+  shell(14, 20, 16, 30, 56, M.black);
+  const rocker = new THREE.Mesh(new THREE.BoxGeometry(2.6, 16, 11),
+    new THREE.MeshStandardMaterial({color:0xcf3a2e, roughness:.5}));
+  rocker.position.set(OUT - 1.3, 30, 56); rocker.rotation.z = .12;
+  rocker.castShadow = true; endPlate.add(rocker);
+  const swFrame = new THREE.Mesh(new THREE.BoxGeometry(1.6, 21, 15), M.black);
+  swFrame.position.set(OUT - 0.5, 30, 56); endPlate.add(swFrame);
+
+  // --- HDMI ---
+  bezelAt(16, 8, 30, 90);
+  shell(15, 7, 16, 30, 90, M.steel);
+  const hdmiTongue = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 11), M.black);
+  hdmiTongue.position.set(IN + 5, 30, 90); endPlate.add(hdmiTongue);
+
+  // --- 2 x USB-A ---
+  [[-18, 22], [-18, 48]].forEach(([y, z]) => {
+    bezelAt(15, 8.5, y, z);
+    shell(14, 7.5, 17, y, z, M.steel);
+    const tongue = new THREE.Mesh(new THREE.BoxGeometry(11, 2.4, 11),
+      new THREE.MeshStandardMaterial({color:0x2b57c9, roughness:.6}));
+    tongue.position.set(IN + 5.5, y - 1.4, z); endPlate.add(tongue);
+  });
+
+  // --- Cat5 / RJ45 ---
+  bezelAt(17, 15, -18, 86);
+  const rj = shell(16, 14, 22, -18, 86, M.black);
+  const rjTab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 7, 6), M.black);
+  rjTab.position.set(OUT - 0.8, -12, 86); endPlate.add(rjTab);
+  const rjGold = new THREE.InstancedMesh(new THREE.BoxGeometry(5,.5,.8), M.brass, 8);
+  {
+    const d = new THREE.Object3D();
+    for(let i=0;i<8;i++){
+      d.position.set(IN + 5, -21, 86 - 5.25 + i*1.5); d.updateMatrix();
+      rjGold.setMatrixAt(i, d.matrix);
+    }
+  }
+  endPlate.add(rjGold);
+
+  // leads off the back of the panel into the bay
+  const pwr = wire([[IN+14, 30, 22],[IN+30, 10, 30],[IN+44, -20, 20]], 0xd93b3b, 1.4);
+  endPlate.add(pwr);
+  const pwrN = wire([[IN+14, 26, 24],[IN+32, 6, 34],[IN+46, -24, 24]], 0x1a1a1a, 1.4);
+  endPlate.add(pwrN);
+  const swLead = wire([[IN+16, 30, 56],[IN+34, 16, 50],[IN+48, -6, 38]], 0xe07820, 1.4);
+  endPlate.add(swLead);
+}
+rear.add(endPlate);
+
+// small printed label plate, text drawn to a canvas texture
+function textPlate(text, w, h){
+  const cv = document.createElement('canvas');
+  cv.width = 320; cv.height = 80;
+  const g2 = cv.getContext('2d');
+  g2.fillStyle = '#15151a'; g2.fillRect(0, 0, 320, 80);
+  g2.strokeStyle = '#5d5d66'; g2.lineWidth = 4; g2.strokeRect(2, 2, 316, 76);
+  g2.fillStyle = '#f0ece4';
+  g2.font = 'bold 40px ui-sans-serif, system-ui, sans-serif';
+  g2.textAlign = 'center'; g2.textBaseline = 'middle';
+  g2.fillText(text, 160, 43);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({map: tex, roughness:.8, side:THREE.DoubleSide}));
+}
+
+// ---------- VACUUM END PLATE: the right-hand end ----------
+// The two incoming vacuum lines land here, on bulkhead barbs you push the
+// hose onto from outside. The plate is inset at both ends of the bay: BOTH
+// uprights on this end carry a brass tee, and the plate has to clear them.
+// Each barb's internal line runs to the tee in its own upright.
+const vacPlate = new THREE.Group();
+{
+  const EX = 108, T = 2.5;
+  const OUT = EX + T/2;              // outer face (barbs project this way, +X)
+  const IN  = EX - T/2;              // inner face
+  const Z0 = 14, Z1 = GAP - 14;      // clear of the brass tee in BOTH uprights
+  const DEPTH = Z1 - Z0, ZC = (Z0 + Z1) / 2;
+
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(T, PLATE.h, DEPTH), M.alu);
+  plate.position.set(EX, 0, ZC);
+  plate.castShadow = plate.receiveShadow = true; vacPlate.add(plate);
+
+  // bulkhead barb: hex nut flush on the plate, ribbed barb outside,
+  // plain stub inside for the internal copper line
+  function bulkheadBarb(y, z){
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 4.5, 6), M.brass);
+    nut.rotation.z = Math.PI/2; nut.position.set(OUT + 2.2, y, z);
+    nut.castShadow = true; vacPlate.add(nut);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 17, 16), M.brass);
+    stem.rotation.z = Math.PI/2; stem.position.set(OUT + 13, y, z);
+    stem.castShadow = true; vacPlate.add(stem);
+    // two barb ribs so a hose grips
+    [8, 15].forEach(dx => {
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 4.3, 3.4, 16), M.brass);
+      rib.rotation.z = -Math.PI/2; rib.position.set(OUT + dx, y, z);
+      vacPlate.add(rib);
+    });
+    const stub = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 13, 14), M.brass);
+    stub.rotation.z = Math.PI/2; stub.position.set(IN - 6.5, y, z);
+    stub.castShadow = true; vacPlate.add(stub);
+  }
+  // BOTH ports sit high on the plate, side by side: a high port means any
+  // liquid in the hose drains back toward the cup instead of being drawn in.
+  const PY = 34, PZ1 = 38, PZ2 = 74;
+  bulkheadBarb(PY, PZ1);     // from the clitoral chamber
+  bulkheadBarb(PY, PZ2);     // from the outer shell
+  // printed labels under each
+  [[PZ1, 'CLITORAL'], [PZ2, 'SHELL']].forEach(([z, t]) => {
+    const lp = textPlate(t, 30, 8);
+    lp.rotation.y = Math.PI/2;
+    lp.position.set(OUT + 0.7, PY - 14, z);
+    vacPlate.add(lp);
+  });
+  const hdr = textPlate('VACUUM IN', 40, 9);
+  hdr.rotation.y = Math.PI/2;
+  hdr.position.set(OUT + 0.7, PY + 15, (PZ1 + PZ2) / 2);
+  vacPlate.add(hdr);
+
+  // internal copper lines: both barbs back into the plumbing
+  // each port drops to its own fluid trap (built just below); from the trap
+  // the line goes on to the brass tee in its own upright
+  vacPlate.add(wire([[IN-10, PY, PZ1],[92, PY+2, PZ1-6],[86, PY+2, PZ1-8]], 0x2a2a2e, 2.2));
+  vacPlate.add(wire([[IN-10, PY, PZ2],[92, PY+2, PZ2+4],[86, PY+2, PZ2+6]], 0x2a2a2e, 2.2));
+}
+rear.add(vacPlate);
+
+// ---------- FLUID TRAPS: keep body fluid out of the pump ----------
+// The cup drains most fluid down its open leg channel, but over a long run
+// -- or several orgasms -- liquid will still be carried up the lines. Two
+// stages, per the cup's own PORTS.md ("inline hydrophobic filter or PTFE
+// vented disk at both ports"):
+//   1. a knockout pot: liquid drops out by gravity, a float ball rises and
+//      seals the outlet before the pot can overflow
+//   2. a hydrophobic PTFE membrane downstream, which passes air and SELF-SEALS
+//      the moment it is wetted
+// ONE SET PER LINE. The cup's two zones must stay separately plumbed, so they
+// cannot share a trap: a shared pot would reconnect the zones and corrupt the
+// pressure reading.
+const traps = new THREE.Group(); rear.add(traps);
+function fluidTrap(x, z, label){
+  const g = new THREE.Group();
+  // clear polycarbonate pot, so the level can be seen
+  const jar = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 40, 28, 1, true), M.clear);
+  g.add(jar);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 2, 28), M.clear);
+  base.position.y = -20; g.add(base);
+  // caught fluid sitting in the bottom
+  const pool = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 9, 28), M.fluid);
+  pool.position.y = -14.5; g.add(pool);
+  // float ball, riding on the surface; rises to seal the outlet if it fills
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(8.6, 22, 16), M.white);
+  ball.position.y = -8; ball.castShadow = true; g.add(ball);
+  // screw lid
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(14.2, 14.2, 9, 28), M.white);
+  lid.position.y = 24.5; lid.castShadow = true; g.add(lid);
+  const thread = new THREE.Mesh(new THREE.CylinderGeometry(13.4, 13.4, 5, 28), M.white);
+  thread.position.y = 18.5; g.add(thread);
+  // inlet barb (tangential, so fluid is thrown to the wall) and outlet barb
+  [[-7, 0x0], [7, 0x1]].forEach(([dx]) => {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 13, 14), M.brass);
+    b.position.set(dx, 31, 0); b.castShadow = true; g.add(b);
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 2.6, 14), M.brass);
+    rib.position.set(dx, 35, 0); g.add(rib);
+  });
+  // the outlet's short stand-pipe, opening high so liquid is never drawn over
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 12, 12), M.white);
+  stand.position.set(7, 14, 0); g.add(stand);
+  // bracket holding the pot to the back plate
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(13.8, 1.6, 8, 24), M.steel);
+  strap.rotation.x = Math.PI/2; strap.position.y = 6; g.add(strap);
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(6, 34, 5), M.steel);
+  foot.position.set(0, 2, -14); g.add(foot);
+
+  g.position.set(x, 0, z);
+  traps.add(g);
+  return g;
+}
+
+// hydrophobic PTFE membrane filter, inline downstream of each pot
+function ptfeFilter(x, y, z){
+  const g = new THREE.Group();
+  const shellA = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 5, 24), M.white);
+  shellA.position.y = 2.6; g.add(shellA);
+  const shellB = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 5, 24), M.clear);
+  shellB.position.y = -2.6; g.add(shellB);
+  const membrane = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 1.1, 24), M.memb);
+  g.add(membrane);
+  [[7.5, 1], [-7.5, -1]].forEach(([dy]) => {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 10, 12), M.white);
+    b.position.y = dy > 0 ? 10 : -10; g.add(b);
+  });
+  g.position.set(x, y, z);
+  g.castShadow = true;
+  traps.add(g);
+  return g;
+}
+
+// ONE set per line, mounted upright -- a knockout pot only works with gravity
+const trapClit  = fluidTrap(86, 30);     // line from the clitoral chamber
+const trapShell = fluidTrap(86, 80);     // line from the outer shell
+const filtClit  = ptfeFilter(60, 34, 30);
+const filtShell = ptfeFilter(60, 34, 80);
+
+// plumbing: bulkhead barb -> pot inlet -> pot outlet -> PTFE filter -> frame
+[30, 80].forEach(z => {
+  traps.add(wire([[93, 35, z],[86, 44, z],[72, 46, z],[62, 44, z]], 0x2a2a2e, 2.2)); // pot out -> filter
+  traps.add(wire([[60, 24, z],[58, 12, z],[54, 2, z]], 0x2a2a2e, 2.2));              // filter -> frame
+});
+
+// ---------- rotary vacuum pulse valve (chopper disc) ----------
+// PROPOSED PLACEMENT. Design only, nothing built, and it does not appear in
+// any photograph of the machine. Sits between SOL4 and the cup plenum:
+//   TANK -> SOL4 -> [chopper] -> plenum -> insert, with a bleed to atmosphere.
+// github.com/morrisraybrooks/rotary-pulse-valve
+const valve = new THREE.Group();
+{
+  const zAxis = m => { m.rotation.x = Math.PI/2; return m; };
+  // port plate: the fixed half
+  const portPlate = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(23, 23, 5, 40), M.print));
+  portPlate.position.z = 4; portPlate.castShadow = true; valve.add(portPlate);
+  // PTFE face seal
+  const seal = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(21, 21, 1, 40), M.ptfe));
+  seal.position.z = 7; valve.add(seal);
+  // the disc: 40 mm, 6 x 3 mm holes on a 14 mm radius
+  const disc = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 40), M.print));
+  disc.position.z = 9; disc.castShadow = true; valve.add(disc);
+  for(let i=0;i<6;i++){
+    const a = i * Math.PI/3;
+    const hole = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4, 12), M.black));
+    hole.position.set(Math.cos(a)*14, Math.sin(a)*14, 9); valve.add(hole);
+  }
+  // shaft and motor
+  const shaft = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 22, 12), M.steel));
+  shaft.position.z = 18; valve.add(shaft);
+  const motor = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 34, 28), M.steel));
+  motor.position.z = 38; motor.castShadow = true; valve.add(motor);
+  const motorEnd = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 4, 20), M.black));
+  motorEnd.position.z = 57; valve.add(motorEnd);
+  // motor mount: three printed standoffs off the port plate
+  for(let i=0;i<3;i++){
+    const a = i * 2*Math.PI/3 + .4;
+    const leg = zAxis(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 26, 10), M.print));
+    leg.position.set(Math.cos(a)*18, Math.sin(a)*18, 20); valve.add(leg);
+  }
+  // plenum on the outlet side, kept small
+  const plenum = new THREE.Mesh(new THREE.BoxGeometry(20, 16, 12), M.print);
+  plenum.position.set(0, -27, 5); plenum.castShadow = true; valve.add(plenum);
+  // bleed orifice insert, venting the plenum to atmosphere
+  const bleed = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 11, 14), M.print);
+  bleed.rotation.z = Math.PI/2; bleed.position.set(14, -27, 5); valve.add(bleed);
+  // barbs: tank side in, insert side out
+  const inBarb = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 12, 14), M.print);
+  inBarb.position.set(0, 26, 4); valve.add(inBarb);
+  const outBarb = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 12, 14), M.print);
+  outBarb.position.set(-13, -30, 5); outBarb.rotation.z = Math.PI/2; valve.add(outBarb);
+  // guard: the disc spins fast enough to need one
+  // TorusGeometry already lies in the XY plane (axis = Z): no rotation here,
+  // or the ring stands on edge and sweeps straight through the backplate.
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(23, 1.6, 8, 40), M.steel);
+  guard.position.z = 9; valve.add(guard);
+}
+// mounted on the plate beside the pump, disc facing out into the bay
+valve.position.set(-10, -30, FACE + 3);
+rear.add(valve);
+
+// ---------- brass tees soldered into the frame pipe ----------
+// The whole 1/2" copper pipe frame IS the vacuum tank. BOTH uprights at this
+// end carry a brass tee -- one in the rear frame, one in the front frame --
+// let into the right-hand vertical run at the same height.
+const TEE_Y = 8, TEE_X = RW/2;
+function brassTee(parent, branchDir){
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(OD*1.34, OD*1.34, 30, 20), M.brass);
+  body.position.set(TEE_X, TEE_Y, 0); body.castShadow = true; parent.add(body);
+  [-1, 1].forEach(sy=>{                      // solder collars above and below
+    const r = solderRing(OD*1.22);
+    r.position.set(TEE_X, TEE_Y + sy*16, 0); parent.add(r);
+  });
+  // the branch comes off into the bay, clear of the back plate
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 22, 16), M.brass);
+  branch.rotation.x = Math.PI/2;
+  branch.position.set(TEE_X, TEE_Y, branchDir * 13);
+  branch.castShadow = true; parent.add(branch);
+  const nut = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 6, 6), M.brass);
+  nut.rotation.x = Math.PI/2; nut.position.set(TEE_X, TEE_Y, branchDir * 24);
+  parent.add(nut);
+}
+brassTee(rear,  +1);    // rear upright: branch points forward into the bay
+brassTee(front, -1);    // front upright: branch points back into the bay
+
+// ---------- copper vacuum hose: pump -> tee -> the frame/tank ----------
+{
+  const pts = [
+    new THREE.Vector3(  8, -20, 17),
+    new THREE.Vector3(  2,  10, 15),
+    new THREE.Vector3( 16,  36, 13),
+    new THREE.Vector3( 54,  40, 11),
+    new THREE.Vector3( 86,  28, 20),
+    new THREE.Vector3(TEE_X - 16, TEE_Y + 6, 26),
+    new THREE.Vector3(TEE_X, TEE_Y, 26),
+  ];
+  const hose = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 100, 3.2, 12, false), M.copper);
+  hose.castShadow = true; rear.add(hose);
+}
+
+const jack = new THREE.Mesh(new THREE.CylinderGeometry(5,5,14,16), M.black);
+jack.rotation.z = Math.PI/2; jack.position.set(-RW/2 + 10, -RH/2 + 14, 10); rear.add(jack);
+
+
+// ---------- SPINES: the two frames are joined by a pipe between the
+// mid-top tees and another between the mid-bottom tees ----------
+const spine = new THREE.Group();
+machine.add(spine);
+[1, -1].forEach(sy => {                      // +1 = top rail, -1 = bottom rail
+  const lean = front.rotation.x;
+  const yF = front.position.y + sy * FH/2 * Math.cos(lean);
+  const yR = rear.position.y  + sy * RH/2 * Math.cos(lean);
+  const zF =        - sy * FH/2 * Math.sin(lean);
+  const zR = -GAP   - sy * RH/2 * Math.sin(lean);
+  const a = new THREE.Vector3(0, yF, zF), b = new THREE.Vector3(0, yR, zR);
+  const mid = a.clone().add(b).multiplyScalar(.5), len = a.distanceTo(b);
+  const p = pipe(len);
+  p.position.copy(mid);
+  p.lookAt(b); p.rotateX(Math.PI/2);
+  spine.add(p);
+  // solder collar where the spine enters each tee
+  [[a, b], [b, a]].forEach(([pt, other])=>{
+    const dir = other.clone().sub(pt).normalize().multiplyScalar(17);
+    const ring = solderRing(OD*1.2);
+    ring.position.copy(pt).add(dir);
+    ring.lookAt(other); ring.rotateX(Math.PI/2);
+    spine.add(ring);
+  });
+});
+
+// NOTE: the side-on photo shows a vertical pipe joining the middle of the top
+// and bottom rails. Whether that post runs front-to-back between the two
+// spines, or sits inside each frame's own plane, is not resolvable from the
+// photographs, so it is deliberately NOT modelled rather than guessed.
+
+// ================= wiring =================
+const wires = new THREE.Group(); machine.add(wires);
+function wire(points, color, r=1.5){
+  const curve = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, r, 8, false),
+    new THREE.MeshStandardMaterial({color, roughness:.55}));
+  m.castShadow = true; return m;
+}
+const WCOL = [0xd93b3b,0x1f7fd6,0x2fa84f,0xf2c21b,0xe8e4de,0x1a1a1a,0xe07820,0x8e52c9,0x3ec8c8,0xc94f8e];
+
+// 40-way ribbon: Pi GPIO header (under the UPPER deck) down to the breakout
+// board sitting on the breadboard on the LOWER deck. Both live in the rear
+// frame's coordinates now, so the ribbon does too.
+const ribbonW = new THREE.Group(); machine.add(ribbonW);
+// Pi GPIO header sits near world (12, 86, -31); the breakout on the plate
+// near world (-50, 68, -108).
+for(let i=0;i<16;i++){
+  const o = (i-7.5)*1.5;
+  ribbonW.add(wire([
+    [ 12 + o*0.9,  86, -33],
+    [  4 + o*0.8, 104, -56],
+    [-18 + o*0.5,  96, -84],
+    [-38 + o*0.2,  80, -100],
+    [-50,          68 + o*0.9, -104]
+  ], WCOL[i%WCOL.length], .8));
+}
+
+// ---- jumpers and plumbing on the plate, in the rear frame's coords ----
+const bayWires = new THREE.Group(); rear.add(bayWires);
+const jump = (pts, col, r=1.1) => bayWires.add(wire(pts, col, r));
+
+// THIN COPPER TUBE, not hose: the photos show small-bore copper line bent in
+// gentle curves and joined by brass unions, running across the plate to the
+// brass tee soldered into the frame.
+const tube = new THREE.Group(); rear.add(tube);
+const cuLine = pts => tube.add(wire(pts, 0xb87333, 2.3));
+const union = (x,y,z,rz=0) => {
+  const u = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 9, 6), M.brass);
+  u.rotation.z = rz; u.position.set(x,y,z); u.castShadow = true; tube.add(u);
+};
+// pump outlet -> across the plate -> brass tee in the right-hand upright
+cuLine([[76, -30, 16],[90, -26, 14],[94, -10, 13],[TEE_X - 8, TEE_Y - 4, 13]]);
+union(92, -18, 13);
+// a second run from the pump round under the valve and back up to the tee
+cuLine([[76, -30, 16],[84, -44, 20],[60, -48, 18],[34, -44, 16],[30, -20, 14]]);
+union(58, -47, 19, Math.PI/2);
+
+// pump leads: red and yellow off the motor face
+jump([[1, -30, 15],[-14, -40, 24],[-30, -46, 16]], 0xd93b3b, 1.3);
+jump([[1, -34, 15],[-16, -44, 26],[-34, -40, 18]], 0xf2c21b, 1.3);
+
+// breakout pads out to the breadboard rows
+jump([[-64, 14,10],[-70, 24,20],[-74, 30,12]], 0x2fa84f);
+jump([[-56, 14,10],[-52, 26,20],[-44, 30,12]], 0xe07820);
+jump([[-48, 14,10],[-38, 26,20],[-30, 30,12]], 0xd93b3b);
+jump([[-40, 14,10],[-22, 24,20],[-10, 30,12]], 0x1a1a1a);
+jump([[-32, 14,10],[-10, 20,22],[  4, 26,12]], 0xe8e4de);
+jump([[-24, 14,10],[  2, 10,24],[ 12,  0,12]], 0x8e52c9);
+// longer hook-up wires climbing the plate
+jump([[-88, -2,8],[-94,-26,18],[-70,-42, 10]], 0x2fa84f, 1.3);
+jump([[ 10, 16,8],[  26,-10,22],[ 22,-44, 12]], 0xf2c21b, 1.3);
+jump([[ -4,  2,8],[  18,-22,20],[  8,-46, 12]], 0xe07820, 1.3);
+
+// ================= labels =================
+function label(text, pos, parent){
+  const el = document.createElement('div');
+  el.textContent = text;
+  Object.assign(el.style,{font:'600 17px ui-sans-serif,system-ui,sans-serif', color:'#ffe6c6',
+    background:'rgba(24,18,28,.84)', border:'1px solid #b87333', padding:'5px 10px',
+    borderRadius:'8px', whiteSpace:'nowrap', transform:'translate(-50%,-50%)'});
+  const o = new CSS2DObject(el); o.position.set(...pos); (parent||scene).add(o); return o;
+}
+const labels = [
+  label('7" touchscreen',      [0, -92, 26], front),
+  label('soldered pipe frame', [-FW/2-60, 44, 0], front),
+  label('mid tee + spine pipe', [96, 150, -56]),
+  label('Raspberry Pi, bolted to the screen', [70, -30, -58], front),
+  label('experimenter board', [-102, 44, 24], rear),
+  label('3 vacuum pressure sensors', [-40, 66, 30], rear),
+  label('GPIO breakout, plugged into the board', [-30, -16, 26], rear),
+  label('one copper back plate', [0, 10, -34], rear),
+  label('thin copper tube + brass unions', [104, -52, 26], rear),
+  label('brass tee, one in each upright', [RW/2 + 70, 8, 34], rear),
+  label('the frame IS the vacuum tank', [-150, 120, 0]),
+  label('fluid trap: knockout pot + float', [86, 62, 30], rear),
+  label('hydrophobic PTFE filter', [60, 62, 80], rear),
+  label('hinged hatch: filter access', [96, 196, -56]),
+  label('vacuum cup (VacuumCup_Design)', [360, 92, -34]),
+
+  label('cup ports: PROPOSED, not built', [360, 64, -34]),
+  label('end plate: 12V jack, switch, HDMI, 2x USB, Cat5', [-168, -44, 56], rear),
+  label('vacuum in: clitoral chamber', [172, 40, 38], rear),
+  label('vacuum in: outer shell', [172, 20, 74], rear),
+  label('vacuum pump, strapped down', [42, -58, 34], rear),
+  label('rotary pulse valve (proposed)', [-10, -62, 62], rear),
+  label('power lead',          [30, 4, -250]),
+];
+labels.forEach(l=>l.visible = false);
+
+// ---------- TOP AND BOTTOM COVERS ----------
+// The frame's own rails carry them. The top is in two pieces: a fixed panel
+// over the board end, and a HINGED HATCH over the fluid traps and the PTFE
+// filters, because those are the only parts that need regular attention --
+// a pot to empty and a membrane to change. Everything else can stay shut.
+const covers = new THREE.Group();
+machine.add(covers);
+const CT = 2.5;                        // cover sheet thickness
+const CHW = FW/2 - OD;                 // sits between the uprights
+const CZ0 = 2, CZ1 = -GAP - 2;         // slight overhang front and back
+const CD  = CZ0 - CZ1, CZC = (CZ0 + CZ1) / 2;
+const TOPY = FH + OD/2 + CT/2;         // resting on top of the top rails
+const BOTY = -OD/2 - CT/2;             // hanging under the bottom rails
+const HINGE_X = 34;                    // the split, clear of the breadboard
+
+// --- bottom cover: one plain sheet, with louvres under the pump ---
+{
+  const b = new THREE.Mesh(new THREE.BoxGeometry(CHW*2, CT, CD), M.alu);
+  b.position.set(0, BOTY, CZC);
+  b.receiveShadow = true; b.castShadow = true;
+  covers.add(b);
+  // cooling louvres under the pump, which is the only thing that gets warm
+  for (let i = 0; i < 6; i++){
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 34), M.black);
+    sl.position.set(20 + i*9, BOTY - CT/2 - .3, -GAP + 32);
+    covers.add(sl);
+  }
+  // four tabs that clamp it to the bottom rails
+  [[-80, CZ0-6],[80, CZ0-6],[-80, CZ1+6],[80, CZ1+6]].forEach(([x, z])=>{
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(14, 7, 5), M.steel);
+    tab.position.set(x, BOTY + 3, z); covers.add(tab);
+  });
+}
+
+// --- top cover, fixed part: over the experimenter board and the screen ---
+{
+  const w = CHW + HINGE_X;
+  const t = new THREE.Mesh(new THREE.BoxGeometry(w, CT, CD), M.alu);
+  t.position.set((HINGE_X - CHW)/2, TOPY, CZC);
+  t.receiveShadow = true; t.castShadow = true;
+  covers.add(t);
+}
+
+// --- top cover, hinged hatch: the way in to the filters ---
+// The hinge is on the OUTER rail, so the lid swings UP AND OUT over the side
+// of the machine. Hinging it on the inner split line would make it open
+// inward over the fixed panel, where it would foul anything standing on the
+// lid and would not clear a hand reaching down to the pots.
+const hatch = new THREE.Group();
+hatch.position.set(CHW, TOPY, CZC);        // pivot on the outer edge
+covers.add(hatch);
+{
+  const w = CHW - HINGE_X;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(w, CT, CD), M.alu);
+  panel.position.x = -w/2;                   // reaches inward to the split line
+  panel.castShadow = true; panel.receiveShadow = true;
+  hatch.add(panel);
+  // lift tab on the free (inner) edge
+  const tab = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 26), M.steel);
+  tab.position.set(-(w - 3), 5, 0); hatch.add(tab);
+  // what it is for, printed on the lid
+  const lp = textPlate('FILTERS', 34, 9);
+  lp.rotation.x = -Math.PI/2; lp.rotation.z = Math.PI/2;
+  lp.position.set(-w/2, CT/2 + 0.4, 0);
+  hatch.add(lp);
+}
+// hinge barrels along the outer rail
+[-42, 0, 42].forEach(z => {
+  const kn = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 20, 12), M.steel);
+  kn.rotation.x = Math.PI/2;
+  kn.position.set(CHW, TOPY, CZC + z);
+  kn.castShadow = true; covers.add(kn);
+});
+
+// ---------- THE VACUUM CUP ----------
+// Loaded from the real STLs in morrisraybrooks/VacuumCup_Design, not redrawn
+// here: Shell.stl is the horseshoe that seals on the labia majora, and the
+// insert drops through the bore at the front apex. Both are already in mm and
+// share one origin, so they need no scaling -- only Z-up turned into Y-up.
+//
+// The cup's own PORTS.md says plainly that NEITHER PORT IS BUILT YET: "the
+// shell and the inserts are sealed solids with no way to draw air out of
+// either zone". The two barbs below are therefore MINE, put where that file
+// says they should go -- leg-zone port high on the outer flank of the arch,
+// clitoral port out of the insert's dome -- and they are a proposal, not a
+// record of the part.
+const cupRig = new THREE.Group();
+// turned so the front arch -- which carries both ports and the insert --
+// faces the machine, which is also the short way round for the hoses
+cupRig.rotation.y = Math.PI / 2;
+// Stood well clear of the machine, and shifted toward the front so it is not
+// sitting beside the pump end. In use the cup is on the person, not on the
+// bench; the distance here is what the hose run has to cover.
+cupRig.position.set(360, 0, -34);
+machine.add(cupRig);
+const cup = new THREE.Group();
+cup.rotation.x = -Math.PI/2;          // the STLs are Z-up
+cup.position.set(0, 1.7, 42.7);       // base on the ground, body centred
+cupRig.add(cup);
+
+const M_SHELL  = new THREE.MeshStandardMaterial({color:0x8d6fa8, roughness:.42, metalness:.05});
+const M_INSERT = new THREE.MeshStandardMaterial({color:0xe6e2ea, roughness:.28, metalness:.04});
+
+const cupHoses = new THREE.Group();
+machine.add(cupHoses);
+
+// barbs, in the STLs' own coordinates
+function cupBarb(x, y, z, dir){
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 14, 14), M.white);
+  stem.rotation.z = Math.PI/2; stem.position.x = dir * 7;
+  g.add(stem);
+  const rib = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.5, 2.6, 14), M.white);
+  rib.rotation.z = Math.PI/2; rib.position.x = dir * 13;
+  g.add(rib);
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 5, 16), M.white);
+  boss.rotation.z = Math.PI/2; boss.position.x = dir * 2;
+  g.add(boss);
+  cup.add(g);
+  return g;
+}
+// Both sit ON the printed surface: the points below were read out of the STLs
+// themselves, not estimated. Shell's outer flank runs to x = -29.6 at
+// (y 81, z 34); the insert's dome is about 10 mm in radius at z 66.
+// leg zone: high on the arch's outer flank, on the side facing the machine
+const barbLeg  = cupBarb(-28, 81, 34, -1);
+// clitoral zone: out of the insert's dome
+const barbClit = cupBarb(-10, 93, 66, -1);
+
+const stl = new STLLoader();
+function loadPart(file, mat, onDone){
+  stl.load('cup/' + file, geo => {
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true; m.receiveShadow = true;
+    cup.add(m);
+    if (onDone) onDone(m);
+  }, undefined, err => console.warn('cup part failed:', file, err));
+}
+let insertCyl = null, insertCham = null;
+loadPart('Shell.stl', M_SHELL);
+loadPart('Cylinder.stl', M_INSERT, m => { insertCyl = m; });
+loadPart('Chamber.stl', M_INSERT, m => { insertCham = m; m.visible = false; });
+
+// --- the two hoses, machine port to cup port ---
+// Upper machine port (CLITORAL) runs to the insert; lower (SHELL) to the arch.
+function hoseTo(barb, portLocal, col){
+  machine.updateMatrixWorld(true);
+  const end = machine.worldToLocal(barb.getWorldPosition(new THREE.Vector3())
+    .add(new THREE.Vector3(-14, 0, 0).applyQuaternion(cupRig.getWorldQuaternion(new THREE.Quaternion()))));
+  const p0 = new THREE.Vector3(...portLocal);
+  const span = p0.distanceTo(end);
+  const sag  = Math.min(0.30 * span, Math.min(p0.y, end.y) - 14);
+  const h = wire([
+    [p0.x + 12, p0.y, p0.z],
+    [p0.x + 0.22 * span, p0.y - 0.30 * sag, p0.z - 6],
+    [(p0.x + end.x)/2, Math.min(p0.y, end.y) - sag, (p0.z + end.z)/2],
+    [end.x - 0.22 * span, end.y + 10, end.z],
+    [end.x, end.y, end.z],
+  ], col, 3.1);
+  cupHoses.add(h);
+}
+// the ports, in machine coordinates: rear group sits at (0, RH/2, -GAP)
+// The end plate labels these: PZ1 = 38 is CLITORAL, PZ2 = 74 is SHELL.
+// Each hose goes to the port that names its own zone.
+hoseTo(barbClit, [110, RH/2 + 34, -GAP + 38], 0x2a2a2e);   // insert  -> CLITORAL
+hoseTo(barbLeg,  [110, RH/2 + 34, -GAP + 74], 0x2a2a2e);   // arch    -> SHELL
+
+// ---------- GYNAECOLOGICAL EXAM COUCH (background prop) ----------
+// Drawn from a photograph of a Novak-style couch the user supplied: a
+// horizontal three-section table on a scissor lift, a wheeled base, padded
+// Goepel leg supports on swan-neck arms, and a waste bowl under the foot end.
+// SCENERY ONLY. Nothing is plumbed to the machine and no dimension is taken
+// from a real table -- these are ordinary couch proportions, pads about
+// 760 mm off the floor and roughly 1.9 m long. That is why it towers over
+// the terminal: the terminal is a 9-inch box.
+const chairRig = new THREE.Group();
+chairRig.rotation.y = -0.30;
+chairRig.position.set(-26, 0, -8);      // seat sits under the terminal
+// Scenery belongs to the room, not to the machine: adding it to `machine`
+// made it orbit with the spin, so every render caught it at a different angle.
+scene.add(chairRig);
+{
+  const VINYL  = new THREE.MeshStandardMaterial({color:0xf1f2f3, roughness:.52, metalness:.03});
+  const FRAME  = new THREE.MeshStandardMaterial({color:0xa5aab0, roughness:.38, metalness:.72});
+  const CHROME = new THREE.MeshStandardMaterial({color:0xd6dade, roughness:.13, metalness:.95});
+  const PADBLK = new THREE.MeshStandardMaterial({color:0x23252a, roughness:.58, metalness:.05});
+
+  const add = (geo, mat, x, y, z, parent) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    (parent || chairRig).add(m); return m;
+  };
+
+  const PADT = 80, TOP = 760, W = 600;          // pad thickness, top height, width
+
+  // --- wheeled base ---
+  add(new THREE.BoxGeometry(1360, 68, 440), FRAME, -120, 66, 0);
+  [[-700, 1], [460, 1]].forEach(([x]) => {      // curved end yokes
+    add(new THREE.BoxGeometry(70, 120, 440), FRAME, x, 110, 0);
+  });
+  [[-660, 190],[-660,-190],[420,190],[420,-190]].forEach(([x,z]) => {
+    const w = add(new THREE.CylinderGeometry(54, 54, 34, 20), PADBLK, x, 54, z);
+    w.rotation.x = Math.PI/2;
+    add(new THREE.CylinderGeometry(16, 16, 40, 12), CHROME, x, 54, z);
+  });
+  add(new THREE.BoxGeometry(520, 26, 120), CHROME, -230, 112, 0);   // foot bar
+
+  // --- scissor lift, one set each side ---
+  [-205, 205].forEach(z => {
+    const dx = 700, dy = 505, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    [1, -1].forEach(sgn => {
+      const bar = add(new THREE.BoxGeometry(len, 52, 34), FRAME, -110, 368, z);
+      bar.rotation.z = sgn * ang;
+    });
+    add(new THREE.CylinderGeometry(15, 15, 46, 12), CHROME, -110, 368, z).rotation.x = Math.PI/2;
+  });
+  // the gas strut that sets the back angle
+  const strut = add(new THREE.CylinderGeometry(17, 17, 470, 14), CHROME, -480, 840, 215);
+  strut.rotation.z = 0.78;
+
+  // --- chassis the pads sit on ---
+  add(new THREE.BoxGeometry(1540, 62, 500), FRAME, -170, 650, 0);
+
+  // --- SEAT section: flat, this is the business end ---
+  add(new THREE.BoxGeometry(690, PADT, W), VINYL, 185, TOP - PADT/2, 0);
+  // rounded nose at the foot end
+  const nose = add(new THREE.CylinderGeometry(PADT/2, PADT/2, W, 20), VINYL, 530, TOP - PADT/2, 0);
+  nose.rotation.x = Math.PI/2;
+
+  // --- BACK section: hinged at the seat and raised ---
+  const back = new THREE.Group();
+  back.position.set(-160, TOP - PADT, 0);
+  // NEGATIVE z-rotation lifts the far (-x) end. Positive drops it: the pad
+  // sits at local x -360, so +0.56 rad would push that end 192 mm DOWN.
+  back.rotation.z = -0.60;                       // ~34 deg off flat
+  chairRig.add(back);
+  const bp = new THREE.Mesh(new THREE.BoxGeometry(720, PADT, W), VINYL);
+  bp.position.set(-360, PADT/2, 0);
+  bp.castShadow = true; back.add(bp);
+  const bf = new THREE.Mesh(new THREE.BoxGeometry(700, 26, 510), FRAME);
+  bf.position.set(-360, -16, 0); back.add(bf);
+  // head extension, carried on the back so it stays in line with it
+  const head = new THREE.Mesh(new THREE.BoxGeometry(300, PADT, W - 50), VINYL);
+  head.position.set(-880, PADT/2, 0);
+  head.castShadow = true; back.add(head);
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 470, 12), CHROME);
+  hinge.rotation.x = Math.PI/2; hinge.position.set(-722, PADT/2, 0);
+  back.add(hinge);
+
+  // --- side rails the leg supports clamp to ---
+  [-1, 1].forEach(sz => {
+    const rail = add(new THREE.CylinderGeometry(15, 15, 430, 14), CHROME, 340, TOP - 110, sz * 312);
+    rail.rotation.z = Math.PI/2;
+  });
+
+  // --- Goepel leg supports: swan-neck arm, padded knee trough ---
+  // The pad is not a block. Its cross-section is a crescent -- rounded
+  // underside, scooped top -- swept along a gently curved path, so the calf
+  // sits down into a trough the way it does on the real support.
+  const troughProfile = (() => {
+    const p = new THREE.Shape();
+    p.moveTo(-38, 0);
+    p.bezierCurveTo(-41, -23, -23, -33,   0, -33);   // rounded underside
+    p.bezierCurveTo( 23, -33,  41, -23,  38,   0);
+    p.bezierCurveTo( 23,  -9,  15, -14,   0, -14);   // scooped top face
+    p.bezierCurveTo(-15, -14, -23,  -9, -38,   0);
+    p.closePath();
+    return p;
+  })();
+  // Built as a STRAIGHT extrusion, not swept along a path. ExtrudeGeometry
+  // with an extrudePath orients the profile by the curve's Frenet frame, and
+  // that kept rolling the scoop round to face sideways. Extruded straight
+  // along +Z the profile keeps its own axes, so the opening is +Y by
+  // construction; one rotation then lays the length along X, which leaves Y
+  // alone. No guessing about which way the cradle ends up facing.
+  // --- restraint webbing and buckles ---
+  const WEB    = new THREE.MeshStandardMaterial({color:0x191a1e, roughness:.9,  metalness:.02});
+  const BUCKLE = new THREE.MeshStandardMaterial({color:0xc9ced4, roughness:.28, metalness:.9});
+  const restraintParts = [];
+  // A strap is built from flat segments stepped round an arc in the Y-Z plane,
+  // not swept along a curve: box placement is fully predictable, which after
+  // the trough business is worth more than a smooth tube.
+  function arcStrap(parent, x, r, width, from, to, segs){
+    const g = new THREE.Group();
+    const step = (to - from) / segs;
+    for (let i = 0; i < segs; i++){
+      const th = from + step * (i + 0.5);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 6, r * step * 1.12), WEB);
+      seg.position.set(x, r * Math.cos(th), r * Math.sin(th));
+      seg.rotation.x = th;                 // box's +Z follows the tangent
+      seg.castShadow = true;
+      g.add(seg);
+    }
+    parent.add(g); restraintParts.push(g);
+    return g;
+  }
+
+  const TROUGH = new THREE.ExtrudeGeometry(troughProfile, {
+    depth: 176, curveSegments: 22,
+    bevelEnabled: true, bevelThickness: 7, bevelSize: 7, bevelSegments: 5,
+  });
+  TROUGH.translate(0, 0, -88);        // centre it on its own length
+  TROUGH.rotateY(-Math.PI / 2);       // length along X; the scoop still faces +Y
+  TROUGH.computeVertexNormals();
+
+  function legSupport(side){
+    const g = new THREE.Group();
+    g.position.set(486, TOP - 110, side * 312);
+    chairRig.add(g);
+
+    // rail clamp, with the locking lever that sets the height
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(56, 70, 50), FRAME);
+    clamp.castShadow = true; g.add(clamp);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 44, 18), CHROME);
+    collar.rotation.x = Math.PI/2; g.add(collar);
+    const lever = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 58, 12), PADBLK);
+    lever.rotation.set(0, 0, 0.5); lever.position.set(-22, -28, side * 34);
+    g.add(lever);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(11, 16, 12), PADBLK);
+    ball.position.set(-36, -50, side * 34); g.add(ball);
+
+    // swan neck, drawn as one continuous tube
+    const neck = new THREE.Mesh(new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3( 0,   0, 0),
+        new THREE.Vector3(14,  84, side *  16),
+        new THREE.Vector3(50, 168, side *  74),
+        new THREE.Vector3(108, 206, side * 124),
+      ]), 48, 13, 12, false), CHROME);
+    neck.castShadow = true; g.add(neck);
+
+    // knuckle where the trough pivots on the neck
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(19, 18, 14), FRAME);
+    knuckle.position.set(108, 206, side * 124);
+    knuckle.castShadow = true; g.add(knuckle);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 46, 10), PADBLK);
+    pin.rotation.z = Math.PI/2;
+    pin.position.set(108, 206, side * 124); g.add(pin);
+
+    // The padded trough. ExtrudeGeometry maps the profile's +Y to the path's
+    // BINORMAL, which for a path lying in XY is +/-Z -- so the trough comes
+    // out opening sideways. Rolling the mesh a quarter turn about its own
+    // length puts the scoop face upward; the pivot group then aims it.
+    const padPivot = new THREE.Group();
+    padPivot.position.set(152, 232, side * 156);
+    padPivot.rotation.y = side * -0.46;
+    padPivot.rotation.z = -0.26;                 // far end tipped up
+    g.add(padPivot);
+    const pad = new THREE.Mesh(TROUGH, PADBLK);
+    pad.castShadow = true; pad.receiveShadow = true;
+    padPivot.add(pad);
+
+    // LEG RESTRAINTS: two cuffs over each cradle. After the rotateY the
+    // trough's width runs along Z and its opening faces +Y, so a strap arcs
+    // over it in the Y-Z plane.
+    [-42, 38].forEach(sx => {
+      arcStrap(padPivot, sx, 44, 30, -1.32, 1.32, 11);
+      const bk = new THREE.Mesh(new THREE.BoxGeometry(34, 13, 20), BUCKLE);
+      bk.position.set(sx, 45, 0); bk.castShadow = true;
+      padPivot.add(bk); restraintParts.push(bk);
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 30), BUCKLE);
+      tongue.position.set(sx, 45, 20); padPivot.add(tongue);
+      restraintParts.push(tongue);
+    });
+
+    // the bracket under it, joining trough to knuckle
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(70, 18, 28), FRAME);
+    brk.position.set(130, 216, side * 140);
+    brk.rotation.y = side * -0.48; brk.rotation.z = 0.28;
+    g.add(brk);
+    return g;
+  }
+  legSupport(-1); legSupport(1);
+
+  // --- WAIST RESTRAINT: a belt arching over the pelvis to both side rails ---
+  // It has to pass OVER the occupant, not under: laid flat on the pad it
+  // simply disappeared beneath the figure. Centred on the pelvis at
+  // (10, 855) with a radius that clears the 124 mm body, it reads as a belt.
+  {
+    const hub = new THREE.Group();
+    hub.position.set(10, 855, 0);
+    chairRig.add(hub); restraintParts.push(hub);
+    arcStrap(hub, 0, 142, 88, -1.46, 1.46, 15);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(96, 20, 70), BUCKLE);
+    buckle.position.set(0, 146, 0); buckle.castShadow = true;
+    hub.add(buckle);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(62, 23, 28), WEB);
+    slot.position.set(0, 148, 0); hub.add(slot);
+    [-1, 1].forEach(sz => {
+      // tail running from the end of the arc down to its anchor on the frame
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(80, 7, 190), WEB);
+      tail.position.set(0, 16, sz * 212);
+      tail.rotation.x = sz * -0.58;
+      tail.castShadow = true; hub.add(tail);
+      const dring = new THREE.Mesh(new THREE.TorusGeometry(24, 6, 8, 20), BUCKLE);
+      dring.position.set(10, 694, sz * 318);
+      dring.rotation.y = Math.PI/2;
+      chairRig.add(dring); restraintParts.push(dring);
+    });
+  }
+  chairRig.userData.restraints = restraintParts;
+
+
+// ---------- ANATOMICAL HUMAN FIGURE ON THE COUCH ----------
+// A realistic human form with proper anatomy: detailed hands with individual
+// fingers, feet with toes, facial features, and human proportions. Nominal
+// adult female, about 1650 mm, supine with the back raised.
+const figure = new THREE.Group();
+chairRig.add(figure);
+{
+  const SKIN = new THREE.MeshStandardMaterial({
+    color: 0xcfc3b4, roughness: .62, metalness: .02 });
+
+  // Bones are capsules between two points: a cylinder with a ball at each
+  // end. The quaternion maps the cylinder's +Y onto A->B, so the geometry's
+  // radiusTop belongs to B.
+  function bone(a, b, ra, rb){
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+    const d = new THREE.Vector3().subVectors(B, A), len = d.length();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, len, 18, 1), SKIN);
+    m.position.copy(A).addScaledVector(d, .5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.clone().normalize());
+    m.castShadow = true; figure.add(m);
+    [[A, ra], [B, rb]].forEach(([p, r]) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), SKIN);
+      s.position.copy(p); s.castShadow = true; figure.add(s);
+    });
+    return m;
+  }
+
+  // The back is raised 0.60 rad, so the spine lies along this direction.
+  const BD = [-Math.cos(0.60), Math.sin(0.60)];        // (-0.825, 0.565)
+  const HIP = [-60, 855, 0];
+  const up = d => [HIP[0] + BD[0]*d, HIP[1] + BD[1]*d, 0];
+  const chest = up(355), shoulder = up(440), neck = up(520), head = up(652);
+
+  // --- TORSO: pelvis, abdomen, ribcage, shoulders ---
+  bone([-150, 848, 0], HIP, 112, 124);                 // pelvis
+  bone(HIP, chest, 124, 118);                          // abdomen
+  bone(chest, shoulder, 118, 128);                     // ribcage
+  bone(shoulder, neck, 128, 54);                       // neck
+
+  // --- HEAD: skull with facial features ---
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(96, 22, 18), SKIN);
+  skull.position.set(...head); skull.scale.set(1, 1.04, .9);
+  skull.castShadow = true; figure.add(skull);
+
+  // Eyes
+  [-1, 1].forEach(sz => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 12), SKIN);
+    eye.position.set(head[0] + sz*32, head[1] + 18, head[2] + 78);
+    eye.castShadow = true; figure.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 8), 
+      new THREE.MeshStandardMaterial({color:0x2a2520, roughness:.4}));
+    pupil.position.set(head[0] + sz*32, head[1] + 18, head[2] + 88);
+    figure.add(pupil);
+  });
+
+  // Nose
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(14, 28, 12), SKIN);
+  nose.position.set(head[0], head[1] - 8, head[2] + 82);
+  nose.rotation.x = Math.PI/2;
+  nose.castShadow = true; figure.add(nose);
+
+  // Mouth
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(36, 8, 6), SKIN);
+  mouth.position.set(head[0], head[1] - 38, head[2] + 76);
+  mouth.castShadow = true; figure.add(mouth);
+
+  // Ears
+  [-1, 1].forEach(sz => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(16, 14, 10), SKIN);
+    ear.position.set(head[0] + sz*88, head[1] + 8, head[2]);
+    ear.scale.set(.5, 1, .7);
+    ear.castShadow = true; figure.add(ear);
+  });
+
+  // --- LEGS: hip -> knee -> ankle, with thigh and calf muscle shapes ---
+  [-1, 1].forEach(sz => {
+    // Thigh with quadriceps shape
+    bone([-10, 860, sz*95],  [350, 990, sz*200], 106, 72);
+    // Calf with gastrocnemius bulge
+    bone([350, 990, sz*200], [610, 895, sz*440],  72, 48);
+    
+    // --- FOOT with toes ---
+    const ankle = [610, 895, sz*440];
+    const footBase = [688, 948, sz*476];
+    bone(ankle, footBase, 48, 38);
+    
+    // Heel
+    const heel = new THREE.Mesh(new THREE.SphereGeometry(32, 16, 12), SKIN);
+    heel.position.set(footBase[0] - 20, footBase[1] - 10, footBase[2]);
+    heel.scale.set(1, .8, 1.2);
+    heel.castShadow = true; figure.add(heel);
+    
+    // Toes (5 toes, decreasing size)
+    for(let i = 0; i < 5; i++){
+      const toeLen = 28 - i*3;
+      const toeRad = 10 - i*1.2;
+      const toeX = footBase[0] + 30 + i*18;
+      const toeY = footBase[1] + 8;
+      const toeZ = footBase[2] + sz*(i*8 - 16);
+      const toe = new THREE.Mesh(new THREE.CapsuleGeometry(toeRad, toeLen, 8, 12), SKIN);
+      toe.position.set(toeX, toeY, toeZ);
+      toe.rotation.z = Math.PI/2;
+      toe.castShadow = true; figure.add(toe);
+    }
+  });
+
+  // --- ARMS: shoulder -> elbow -> wrist, with bicep and forearm shapes ---
+  [-1, 1].forEach(sz => {
+    const shoulderPt = [shoulder[0], shoulder[1], sz*162];
+    const elbow = [-230, 980, sz*214];
+    const wrist = [-40, 906, sz*196];
+    
+    // Upper arm with bicep
+    bone(shoulderPt, elbow, 66, 50);
+    // Forearm
+    bone(elbow, wrist, 50, 40);
+    
+    // --- HAND with detailed fingers ---
+    const handBase = [-40, 906, sz*196];
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(48, 60, 24), SKIN);
+    palm.position.set(handBase[0] - 10, handBase[1] - 20, handBase[2]);
+    palm.rotation.z = sz * 0.3;
+    palm.castShadow = true; figure.add(palm);
+    
+    // Fingers (5 fingers: thumb + 4 fingers)
+    // Thumb
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(8, 32, 8, 12), SKIN);
+    thumb.position.set(handBase[0] - 30, handBase[1] - 10, handBase[2] + sz*20);
+    thumb.rotation.z = sz * 0.8;
+    thumb.castShadow = true; figure.add(thumb);
+    
+    // Four fingers
+    for(let i = 0; i < 4; i++){
+      const fingerLen = 42 - i*4;
+      const fingerRad = 7 - i*0.5;
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(fingerRad, fingerLen, 8, 12), SKIN);
+      finger.position.set(handBase[0] - 10 + i*12, handBase[1] - 50, handBase[2] + sz*(i*6 - 9));
+      finger.rotation.z = sz * 0.15;
+      finger.castShadow = true; figure.add(finger);
+    }
+  });
+}
+
+  // --- stainless waste bowl under the foot end ---
+  const bowl = add(new THREE.CylinderGeometry(118, 72, 96, 28, 1, true), CHROME, 505, 585, 0);
+  bowl.material = new THREE.MeshStandardMaterial({color:0xd6dade, roughness:.16,
+    metalness:.95, side:THREE.DoubleSide});
+  add(new THREE.CylinderGeometry(72, 72, 8, 24), CHROME, 505, 538, 0);
+  const brk = add(new THREE.BoxGeometry(150, 20, 24), FRAME, 440, 618, 0);
+  brk.rotation.z = 0.18;
+}
+
+// ---------- STAND THE TERMINAL AND THE CUP ON THE COUCH SEAT ----------
+// `machine` owns the spin, so placement goes on a parent instead of on it:
+// setting machine.position/rotation here would be overwritten every frame.
+// The seat's top face is at y = 760 in the couch's own coordinates, and the
+// couch is turned -0.30 rad, so the deck matches that turn and the terminal
+// sits square on the pad instead of askew across it.
+const deck = new THREE.Group();
+scene.add(deck);
+scene.remove(machine);
+deck.add(machine);
+// Couch-local x = 320 is on the seat pad and between the raised legs, which
+// is where the terminal has to stand once the couch is occupied: at x = 0 it
+// sat on the occupant's pelvis. Converted through the couch's own -0.30 turn.
+deck.position.set(-26 + 320*Math.cos(-0.30), 760, -8 - 320*Math.sin(-0.30));
+deck.rotation.y = -0.30;
+
+// ================= UI =================
+let spin = true, exploded = false;
+const $ = id => document.getElementById(id);
+const toggle = (btn,get,set)=>{ btn.onclick = ()=>{ set(!get()); btn.setAttribute('aria-pressed', String(get())); }; };
+toggle($('bSpin'), ()=>spin, v=>spin=v);
+toggle($('bWire'), ()=>wires.visible, v=>{ wires.visible = v; bayWires.visible = v; });
+toggle($('bLab'),  ()=>labels[0].visible, v=>labels.forEach(l=>l.visible=v));
+toggle($('bValve'), ()=>valve.visible, v=>{ valve.visible = v; valveHose.visible = v; });
+let hatchOpen = true, corona = false;
+toggle($('bCup'), ()=>cupRig.visible, v=>{ cupRig.visible = v; cupHoses.visible = v; });
+toggle($('bChair'), ()=>chairRig.visible, v=>chairRig.visible = v);
+toggle($('bBody'), ()=>figure.visible, v=>figure.visible = v);
+toggle($('bStrap'), ()=>chairRig.userData.restraints[0].visible,
+       v=>chairRig.userData.restraints.forEach(o=>o.visible = v));
+toggle($('bInsert'), ()=>corona, v=>{
+  corona = v;
+  if (insertCyl)  insertCyl.visible  = !v;   // plain cylinder
+  if (insertCham) insertCham.visible =  v;   // corona chamber
+});
+toggle($('bCov'), ()=>covers.visible, v=>covers.visible = v);
+toggle($('bHatch'), ()=>hatchOpen, v=>hatchOpen = v);
+$('bExp').onclick = ()=>{ exploded = !exploded; $('bExp').setAttribute('aria-pressed', String(exploded)); };
+
+const VIEWS = [
+  ['Front view', [0, 870, 520],      [0, 830, 0]],
+  ['Top view',   [30, 1190, 300],     [0, 830, 0]],
+  ['Rear view',  [-90, 950, -480],    [0, 830, 0]],
+  ['Side view',  [540, 910, 40],      [0, 830, 0]],
+  ['Foot end',   [1560, 1010, 470],   [470, 850, 145]],
+  ['Whole scene',[1600, 1500, 2300],  [0, 600, 0]],
+];
+let vi = 0;
+$('bView').onclick = ()=>{
+  vi = (vi+1) % VIEWS.length;
+  spin = false; $('bSpin').setAttribute('aria-pressed','false');
+  machine.rotation.y = 0;          // presets must give the same view every time
+  camera.position.set(...VIEWS[vi][1]);
+  // the wide view has to look at the middle of the whole set-up, not the box
+  controls.target.set(...VIEWS[vi][2]);
+  $('bView').textContent = VIEWS[(vi+1)%VIEWS.length][0];
+};
+$('bView').textContent = VIEWS[1][0];
+
+const explodeTargets = [
+  [bezel,0,0,30],[glass,0,0,48],[backPlate,0,0,-34],[driver,0,0,-54],[ffc,0,0,-46],
+  [pi,0,0,-72],[gpioBrk,-20,-18,52],[bb,-22,10,34],
+  [cyl,24,-18,54],[valve,38,14,60],[endPlate,-70,0,0],[vacPlate,70,0,0],[traps,40,30,0],[covers,0,80,0],[lowerDeck,0,0,-26]
+];
+explodeTargets.forEach(t=>t.push(t[0].position.clone()));
+
+// ================= loop =================
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(()=>{
+  if(spin) machine.rotation.y += 0.0032;
+  // up and OVER the outer rail: past vertical, so it hangs outside the frame
+  hatch.rotation.z += ((hatchOpen ? -2.45 : 0) - hatch.rotation.z) * .1;
+  explodeTargets.forEach(([obj,dx,dy,dz,home])=>{
+    obj.position.lerp(exploded ? home.clone().add(new THREE.Vector3(dx,dy,dz)) : home, .08);
+  });
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
