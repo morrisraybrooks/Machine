@@ -1371,10 +1371,15 @@ chairRig.add(figure);
       const toeX = footBase[0] + 30 + i*18;
       const toeY = footBase[1] + 8;
       const toeZ = footBase[2] + sz*(i*8 - 16);
-      const toe = new THREE.Mesh(new THREE.CapsuleGeometry(toeRad, toeLen, 8, 12), SKIN);
+      // Toe as cylinder
+      const toe = new THREE.Mesh(new THREE.CylinderGeometry(toeRad, toeRad, toeLen, 8), SKIN);
       toe.position.set(toeX, toeY, toeZ);
       toe.rotation.z = Math.PI/2;
       toe.castShadow = true; figure.add(toe);
+      // Toe tip sphere
+      const toeTip = new THREE.Mesh(new THREE.SphereGeometry(toeRad, 8, 6), SKIN);
+      toeTip.position.set(toeX + toeLen/2, toeY, toeZ);
+      toeTip.castShadow = true; figure.add(toeTip);
     }
   });
 
@@ -1397,20 +1402,26 @@ chairRig.add(figure);
     palm.castShadow = true; figure.add(palm);
     
     // Fingers (5 fingers: thumb + 4 fingers)
-    // Thumb
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(8, 32, 8, 12), SKIN);
+    // Thumb (cylinder + sphere tip)
+    const thumb = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 32, 8), SKIN);
     thumb.position.set(handBase[0] - 30, handBase[1] - 10, handBase[2] + sz*20);
     thumb.rotation.z = sz * 0.8;
     thumb.castShadow = true; figure.add(thumb);
+    const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(8, 8, 6), SKIN);
+    thumbTip.position.set(handBase[0] - 30, handBase[1] + 6, handBase[2] + sz*20);
+    thumbTip.castShadow = true; figure.add(thumbTip);
     
-    // Four fingers
+    // Four fingers (cylinder + sphere tip)
     for(let i = 0; i < 4; i++){
       const fingerLen = 42 - i*4;
       const fingerRad = 7 - i*0.5;
-      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(fingerRad, fingerLen, 8, 12), SKIN);
+      const finger = new THREE.Mesh(new THREE.CylinderGeometry(fingerRad, fingerRad, fingerLen, 8), SKIN);
       finger.position.set(handBase[0] - 10 + i*12, handBase[1] - 50, handBase[2] + sz*(i*6 - 9));
       finger.rotation.z = sz * 0.15;
       finger.castShadow = true; figure.add(finger);
+      const fingerTip = new THREE.Mesh(new THREE.SphereGeometry(fingerRad, 8, 6), SKIN);
+      fingerTip.position.set(handBase[0] - 10 + i*12, handBase[1] - 50 + fingerLen/2, handBase[2] + sz*(i*6 - 9));
+      fingerTip.castShadow = true; figure.add(fingerTip);
     }
   });
 }
